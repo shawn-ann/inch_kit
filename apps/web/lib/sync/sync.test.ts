@@ -37,7 +37,7 @@ function draw(number: number, dayOffset: number, blue = "01"): Draw {
 
 function makeFetcher(
   pages: Record<number, ReturnType<typeof record>[]>,
-  total = 2000,
+  total = Object.values(pages).flat().length,
 ) {
   const mock = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
@@ -91,6 +91,26 @@ describe("createSyncService", () => {
     const url = new URL(String(mock.mock.calls[0]?.[0]));
     expect(url.searchParams.get("pageSize")).toBe("3000");
     expect(getSyncState(db)?.lastSuccessAt).toBe(now);
+  });
+
+  it("keeps fetching full-history pages until the reported total is covered", async () => {
+    const { fetcher, mock } = makeFetcher({
+      1: [record(1, 0), record(2, 1)],
+      2: [record(3, 2), record(4, 3), record(5, 4)],
+    });
+    const service = createSyncService({
+      db,
+      fetcher,
+      now: () => now,
+      sleep: async () => {},
+    });
+
+    const result = await service.ensureFresh();
+
+    expect(result.ok).toBe(true);
+    expect(result.added).toBe(5);
+    expect(mock).toHaveBeenCalledTimes(2);
+    expect(countDraws(db)).toBe(5);
   });
 
   it("skips the network inside the cooldown window", async () => {

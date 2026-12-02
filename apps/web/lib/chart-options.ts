@@ -1,5 +1,5 @@
 import type { EChartsOption, SeriesOption } from "echarts";
-import type { NumberCount, StatsPayload } from "@inchkit/core";
+import type { NumberCount, Omission, StatsPayload } from "@inchkit/core";
 
 export type ChartKind =
   | "hot-cold"
@@ -78,26 +78,32 @@ export function buildHotColdOption(
   return numberBarOption(data, color, name, data.length > 20 ? 2 : 1);
 }
 
-function omissionOption(stats: StatsPayload): EChartsOption {
-  const data = stats.omissions.red;
-
+export function buildOmissionOption(
+  data: Omission[],
+  color: string,
+  name: string,
+): EChartsOption {
   return {
     ...baseOption(),
     xAxis: categoryAxis(
       data.map((item) => item.number),
-      2,
+      data.length > 20 ? 2 : 1,
     ),
     yAxis: valueAxis(),
     series: [
       {
         type: "bar",
-        name: "遗漏值",
+        name,
         data: data.map((item) => item.value),
         barMaxWidth: 10,
-        itemStyle: { color: SLATE, borderRadius: [3, 3, 0, 0] },
+        itemStyle: { color, borderRadius: [3, 3, 0, 0] },
       },
     ],
   };
+}
+
+function omissionOption(stats: StatsPayload): EChartsOption {
+  return buildOmissionOption(stats.omissions.red, SLATE, "红球遗漏");
 }
 
 function sumOption(stats: StatsPayload): EChartsOption {

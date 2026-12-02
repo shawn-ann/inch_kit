@@ -4,6 +4,7 @@ import type { EChartsOption } from "echarts";
 import {
   buildChartOption,
   buildHotColdOption,
+  buildOmissionOption,
   type ChartKind,
 } from "./chart-options";
 
@@ -72,6 +73,14 @@ describe("buildChartOption", () => {
 
     expect(series[0]?.type).toBe("bar");
     expect(series[0]?.data).toHaveLength(33);
+  });
+
+  it("builds a blue omission option with 16 numbers", () => {
+    const series = seriesOf(
+      buildOmissionOption(stats.omissions.blue, "#2563EB", "蓝球遗漏"),
+    );
+
+    expect(series[0]?.data).toHaveLength(16);
   });
 
   it("builds a sum line chart with one point per draw", () => {

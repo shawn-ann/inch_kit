@@ -1,3 +1,4 @@
+import type { Draw } from "@inchkit/core";
 import type { Db } from "../db/client";
 import {
   countDraws,
@@ -99,8 +100,28 @@ export function createSyncService({
       const existingCount = countDraws(db);
 
       if (existingCount === 0) {
-        const page = await fetchWithRetry(1, FULL_PAGE_SIZE);
-        const counts = upsertDraws(db, page.draws, attemptedAt);
+        const collected = new Map<string, Draw>();
+        let pageNo = 1;
+        let total = Number.POSITIVE_INFINITY;
+        let seen = 0;
+
+        while (seen < total && pageNo <= MAX_PAGES) {
+          const page = await fetchWithRetry(pageNo, FULL_PAGE_SIZE);
+          total = page.total;
+          seen += page.draws.length;
+
+          for (const draw of page.draws) {
+            collected.set(draw.issue, draw);
+          }
+
+          pageNo += 1;
+        }
+
+        if (seen < total) {
+          throw new Error("官网分页超过上限，未完成全量同步");
+        }
+
+        const counts = upsertDraws(db, [...collected.values()], attemptedAt);
         added += counts.added;
         updated += counts.updated;
       } else {
