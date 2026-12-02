@@ -1,4 +1,3 @@
-import type { Draw } from "@inchkit/core";
 import type { Db } from "../db/client";
 import { getDrawsBefore, getLatestDraws } from "../db/repository";
 

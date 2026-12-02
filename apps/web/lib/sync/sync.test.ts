@@ -141,7 +141,9 @@ describe("createSyncService", () => {
     const mock = vi.fn(async () => {
       throw new Error("network down");
     });
-    const sleep = vi.fn(async (_ms: number) => {});
+    const sleep = vi.fn(async (ms: number) => {
+      void ms;
+    });
     const service = createSyncService({
       db,
       fetcher: mock as unknown as typeof fetch,

@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
 import type { Draw, StatsPayload, StatsRange } from "@inchkit/core";
 import type { ChartKind } from "@/lib/chart-options";
 import { formatUpdatedAt } from "@/lib/page-data";
@@ -26,7 +25,6 @@ export function LotteryPage({
   syncError: initialSyncError,
   total,
 }: LotteryPageProps) {
-  const router = useRouter();
   const [draws, setDraws] = useState(initialDraws);
   const [stats, setStats] = useState(initialStats);
   const [range, setRange] = useState<StatsRange>(30);
@@ -39,14 +37,6 @@ export function LotteryPage({
   const [syncError, setSyncError] = useState(initialSyncError);
   const [syncing, setSyncing] = useState(false);
   const statsRequest = useRef(0);
-
-  useEffect(() => {
-    setDraws(initialDraws);
-    setHasMore(initialDraws.length < total);
-    setStats(initialStats);
-    setRange(30);
-    setSyncError(initialSyncError);
-  }, [initialDraws, initialStats, initialSyncError, total]);
 
   async function handleRange(next: StatsRange) {
     const requestId = statsRequest.current + 1;
@@ -124,7 +114,7 @@ export function LotteryPage({
         return;
       }
 
-      router.refresh();
+      window.location.reload();
     } catch {
       setSyncError("同步失败，请检查网络后重试");
     } finally {

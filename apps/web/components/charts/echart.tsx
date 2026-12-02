@@ -13,7 +13,6 @@ export function EChart({
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<ECharts | null>(null);
   const optionRef = useRef(option);
-  optionRef.current = option;
 
   useEffect(() => {
     let disposed = false;
@@ -45,6 +44,7 @@ export function EChart({
   }, []);
 
   useEffect(() => {
+    optionRef.current = option;
     chartRef.current?.setOption(option, true);
   }, [option]);
 
