@@ -23,29 +23,25 @@ export const DEFAULT_GENERATION_PARAMS: GenerationParams = {
   dimensions: ["hot-cold", "omission", "sum"],
 };
 
-const DEFAULT_STRATEGIES: CandidateStrategy[] = [
-  "hot",
-  "cold",
-  "omission",
-  "balanced",
-  "random",
-];
-
 function availableStrategies(
   dimensions: DimensionKey[],
 ): CandidateStrategy[] {
   const hasHotCold = dimensions.includes("hot-cold");
   const hasOmission = dimensions.includes("omission");
+  const strategies: CandidateStrategy[] = [];
 
-  return DEFAULT_STRATEGIES.filter((strategy) => {
-    if (strategy === "hot" || strategy === "cold") {
-      return hasHotCold;
-    }
-    if (strategy === "omission") {
-      return hasOmission;
-    }
-    return true;
-  });
+  if (hasHotCold) {
+    strategies.push("hot", "cold");
+  }
+  if (hasOmission) {
+    strategies.push("omission");
+  }
+  if (hasHotCold && hasOmission) {
+    strategies.push("balanced");
+  }
+  strategies.push("random");
+
+  return strategies;
 }
 
 function effectiveWeightStrategy(

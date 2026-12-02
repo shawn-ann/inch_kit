@@ -98,7 +98,7 @@ describe("generateCandidates", () => {
     expect(new Set(keys).size).toBe(10);
   });
 
-  it("downgrades to balanced/random when only sum is selected", () => {
+  it("uses only the random strategy when only hard constraints are selected", () => {
     const params: GenerationParams = {
       range: 50,
       count: 5,
@@ -108,9 +108,7 @@ describe("generateCandidates", () => {
     const result = generateCandidates(draws, params, { seed: 222 });
 
     expect(
-      result.candidates.every((candidate) =>
-        ["balanced", "random"].includes(candidate.strategy),
-      ),
+      result.candidates.every((candidate) => candidate.strategy === "random"),
     ).toBe(true);
 
     for (const candidate of result.candidates) {
@@ -118,6 +116,30 @@ describe("generateCandidates", () => {
         true,
       );
     }
+  });
+
+  it("uses hot/cold strategies only when the hot-cold dimension is selected", () => {
+    const result = generateCandidates(
+      draws,
+      { range: 50, count: 5, dimensions: ["hot-cold"] },
+      { seed: 223 },
+    );
+
+    expect(new Set(result.candidates.map((candidate) => candidate.strategy))).toEqual(
+      new Set(["hot", "cold", "random"]),
+    );
+  });
+
+  it("uses the omission strategy only when omission is selected", () => {
+    const result = generateCandidates(
+      draws,
+      { range: 50, count: 5, dimensions: ["omission"] },
+      { seed: 224 },
+    );
+
+    expect(
+      new Set(result.candidates.map((candidate) => candidate.strategy)),
+    ).toEqual(new Set(["omission", "random"]));
   });
 
   it("enforces odd-even only when selected", () => {

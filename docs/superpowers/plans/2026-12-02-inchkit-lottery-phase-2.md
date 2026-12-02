@@ -127,7 +127,8 @@ git commit -m "feat(core): add generation weights and rule validation"
 - 同批候选号码不完全重复。
 - `count=10` 时仍不重复。
 - 只选和值时，所有候选和值在 80–120；只选奇偶时奇数都在 2–4。
-- 只选和值时，候选策略降级为 `balanced` / `random`，不出现热号型/冷号型/遗漏型。
+- 只选和值时，候选策略仅使用 `random`，不出现热号型/冷号型/遗漏型/均衡型。
+- 只选冷热时，策略只出现热号型/冷号型/随机对照；只选遗漏时只出现遗漏型/随机对照。
 - 注入恒为 0 的 rng + 和值约束 + `maxAttemptsPerCandidate=5` 时抛 `GenerationImpossibleError`。
 - 历史数据只有 3 期时仍能生成，说明中写实际参考 3 期。
 - 说明包含策略标签、参考期数，以及实际和值/奇偶/大小/三区/连号/重号。
