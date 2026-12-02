@@ -26,6 +26,7 @@ export function GeneratePage() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [paramsExpanded, setParamsExpanded] = useState(true);
   const [toast, setToast] = useState<{
     id: number;
     message: string;
@@ -58,6 +59,7 @@ export function GeneratePage() {
       if (!response.ok) {
         setCandidates([]);
         setSelected(new Set());
+        setParamsExpanded(true);
         showToast(
           "message" in payload && payload.message
             ? payload.message
@@ -69,7 +71,9 @@ export function GeneratePage() {
 
       setCandidates((payload as GenerationResult).candidates);
       setSelected(new Set());
+      setParamsExpanded(false);
     } catch {
+      setParamsExpanded(true);
       showToast("网络异常，未能生成候选", "error");
     } finally {
       setLoading(false);
@@ -150,6 +154,8 @@ export function GeneratePage() {
         onChange={setParams}
         onGenerate={handleGenerate}
         loading={loading}
+        expanded={paramsExpanded}
+        onToggleExpanded={() => setParamsExpanded((current) => !current)}
       />
 
       {candidates.length === 0 ? (

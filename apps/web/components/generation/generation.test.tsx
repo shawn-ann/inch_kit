@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_GENERATION_PARAMS,
@@ -13,6 +13,7 @@ import { ParameterPanel } from "./parameter-panel";
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 const candidate: Candidate = {
@@ -118,6 +119,49 @@ describe("ParameterPanel", () => {
     expect(screen.getByRole("heading", { name: "规则说明" })).toBeInTheDocument();
   });
 
+  it("renders a collapsed summary with expand and regenerate actions", () => {
+    const onGenerate = vi.fn();
+    const onToggleExpanded = vi.fn();
+    render(
+      <ParameterPanel
+        params={params()}
+        onChange={() => {}}
+        onGenerate={onGenerate}
+        loading={false}
+        expanded={false}
+        onToggleExpanded={onToggleExpanded}
+      />,
+    );
+
+    expect(
+      screen.getByText(/近 50 期 · 5 组 · 5 策略 · 和值/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "热号型" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "展开 ▾" }));
+    expect(onToggleExpanded).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /重新生成 5 组/ }));
+    expect(onGenerate).toHaveBeenCalledTimes(1);
+  });
+
+  it("collapses from the expanded header", () => {
+    const onToggleExpanded = vi.fn();
+    render(
+      <ParameterPanel
+        params={params()}
+        onChange={() => {}}
+        onGenerate={() => {}}
+        loading={false}
+        expanded
+        onToggleExpanded={onToggleExpanded}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "收起 ▴" }));
+    expect(onToggleExpanded).toHaveBeenCalledTimes(1);
+  });
+
   it("disables generation when no strategy is selected", () => {
     render(
       <ParameterPanel
@@ -162,5 +206,25 @@ describe("GeneratePage", () => {
 
     expect(screen.getByText("还没有候选号码")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /生成 5 组/ })).toBeInTheDocument();
+  });
+
+  it("collapses the parameter panel after a successful generation", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ candidates: [candidate], seed: 1 }),
+      })),
+    );
+    render(<GeneratePage />);
+
+    fireEvent.click(screen.getByRole("button", { name: /重新生成 5 组/ }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/已生成 1 组候选/)).toBeInTheDocument();
+    });
+
+    expect(screen.getByRole("button", { name: "展开 ▾" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "热号型" })).not.toBeInTheDocument();
   });
 });

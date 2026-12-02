@@ -86,25 +86,79 @@ export function ParameterPanel({
   onChange,
   onGenerate,
   loading,
+  expanded = true,
+  onToggleExpanded = () => {},
 }: {
   params: GenerationParams;
   onChange: (next: GenerationParams) => void;
   onGenerate: () => void;
   loading: boolean;
+  expanded?: boolean;
+  onToggleExpanded?: () => void;
 }) {
   const [helpOpen, setHelpOpen] = useState(false);
+  const constraintText =
+    params.constraints.length === 0
+      ? "无约束"
+      : params.constraints
+          .map(
+            (key) =>
+              CONSTRAINTS.find((constraint) => constraint.key === key)?.label ??
+              key,
+          )
+          .join("、");
+
+  if (!expanded) {
+    return (
+      <section className="rounded-[18px] bg-white p-4 shadow-[0_6px_18px_rgba(15,23,42,0.05)]">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-[#0F172A]">生成参数</p>
+            <p className="mt-1 text-[10px] leading-relaxed text-[#64748B]">
+              近 {params.range} 期 · {params.count} 组 ·{" "}
+              {params.strategies.length} 策略 · {constraintText}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onToggleExpanded}
+            className="shrink-0 rounded-full bg-[#F1F5F9] px-2.5 py-1 text-[10px] font-medium text-[#64748B]"
+          >
+            展开 ▾
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={onGenerate}
+          disabled={loading || params.strategies.length === 0}
+          className="mt-3 w-full rounded-xl bg-[#0F172A] py-3 text-xs font-bold text-white disabled:opacity-60"
+        >
+          {loading ? "生成中…" : `重新生成 ${params.count} 组`}
+        </button>
+      </section>
+    );
+  }
 
   return (
     <section className="rounded-[18px] bg-white p-4 shadow-[0_6px_18px_rgba(15,23,42,0.05)]">
       <div className="mb-3 flex items-center justify-between">
         <p className="text-xs font-bold text-[#0F172A]">生成参数</p>
-        <button
-          type="button"
-          onClick={() => setHelpOpen(true)}
-          className="rounded-full bg-[#F1F5F9] px-2.5 py-1 text-[10px] font-medium text-[#64748B]"
-        >
-          规则说明 ?
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setHelpOpen(true)}
+            className="rounded-full bg-[#F1F5F9] px-2.5 py-1 text-[10px] font-medium text-[#64748B]"
+          >
+            规则说明 ?
+          </button>
+          <button
+            type="button"
+            onClick={onToggleExpanded}
+            className="rounded-full bg-[#F1F5F9] px-2.5 py-1 text-[10px] font-medium text-[#64748B]"
+          >
+            收起 ▴
+          </button>
+        </div>
       </div>
 
       <p className="mb-2 text-[10px] font-semibold text-[#64748B]">参考区间</p>
