@@ -1,0 +1,132 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { Candidate, GenerationParams } from "@inchkit/core";
+import { createDb, type Db } from "../../lib/db/client";
+import {
+  createDeletePickHandler,
+  createListPicksHandler,
+  createSavePicksHandler,
+} from "../../lib/api/picks-handler";
+
+const params: GenerationParams = {
+  range: 50,
+  count: 5,
+  dimensions: ["sum"],
+};
+
+function candidate(reds: string[], blue: string): Candidate {
+  return {
+    reds,
+    blue,
+    strategy: "balanced",
+    strategyLabel: "均衡型",
+    metrics: { sum: reds.reduce((total, number) => total + Number(number), 0) },
+    explanation: "test",
+  };
+}
+
+function saveRequest(candidates: Candidate[]): Request {
+  return new Request("http://localhost/api/picks", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ candidates, params }),
+  });
+}
+
+describe("picks API", () => {
+  let db: Db;
+
+  beforeEach(() => {
+    db = createDb(":memory:");
+  });
+
+  afterEach(() => {
+    (db as unknown as { $client: { close: () => void } }).$client.close();
+  });
+
+  it("saves candidates and lists them", async () => {
+    const save = createSavePicksHandler(db);
+    const list = createListPicksHandler(db);
+
+    const response = await save(
+      saveRequest([
+        candidate(["02", "14", "19", "21", "24", "27"], "10"),
+        candidate(["05", "11", "18", "23", "26", "31"], "12"),
+      ]),
+    );
+    const body = (await response.json()) as {
+      saved: unknown[];
+      duplicates: number;
+    };
+
+    expect(response.status).toBe(200);
+    expect(body.saved).toHaveLength(2);
+    expect(body.duplicates).toBe(0);
+
+    const listed = (await (await list()).json()) as { items: unknown[] };
+    expect(listed.items).toHaveLength(2);
+  });
+
+  it("reports duplicates without inserting them twice", async () => {
+    const save = createSavePicksHandler(db);
+    const pick = candidate(["02", "14", "19", "21", "24", "27"], "10");
+
+    await save(saveRequest([pick]));
+    const response = await save(saveRequest([pick]));
+    const body = (await response.json()) as {
+      saved: unknown[];
+      duplicates: number;
+    };
+
+    expect(body.saved).toHaveLength(0);
+    expect(body.duplicates).toBe(1);
+  });
+
+  it("rejects invalid candidates and invalid params", async () => {
+    const save = createSavePicksHandler(db);
+
+    const invalidNumbers = await save(
+      saveRequest([
+        candidate(["02", "02", "19", "21", "24", "27"], "10"),
+      ]),
+    );
+    const invalidConstraint = await save(
+      saveRequest([candidate(["01", "02", "03", "04", "05", "06"], "10")]),
+    );
+    const invalidParams = await save(
+      new Request("http://localhost/api/picks", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          candidates: [candidate(["02", "14", "19", "21", "24", "27"], "10")],
+          params: { range: 10, count: 5, dimensions: ["sum"] },
+        }),
+      }),
+    );
+
+    expect(invalidNumbers.status).toBe(422);
+    expect(invalidConstraint.status).toBe(422);
+    expect(invalidParams.status).toBe(422);
+  });
+
+  it("deletes an existing pick and reports missing ids", async () => {
+    const save = createSavePicksHandler(db);
+    const remove = createDeletePickHandler(db);
+    const response = await save(
+      saveRequest([candidate(["02", "14", "19", "21", "24", "27"], "10")]),
+    );
+    const body = (await response.json()) as {
+      saved: { id: number }[];
+    };
+    const id = body.saved[0]!.id;
+
+    const first = await remove(
+      new Request(`http://localhost/api/picks?id=${id}`, { method: "DELETE" }),
+    );
+    const second = await remove(
+      new Request(`http://localhost/api/picks?id=${id}`, { method: "DELETE" }),
+    );
+
+    expect(await first.json()).toEqual({ deleted: true });
+    expect(await second.json()).toEqual({ deleted: false });
+  });
+});
