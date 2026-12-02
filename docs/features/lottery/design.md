@@ -404,8 +404,8 @@ export type GenerationParams = {
 };
 
 export type CandidateMetrics = {
-  hotCold?: { hot: NumberCount[]; cold: NumberCount[] };
-  omissions?: Omission[];
+  hotCold?: { red: NumberCount[]; blue: NumberCount[] };
+  omissions?: { red: Omission[]; blue: Omission[] };
   sum?: number;
   oddEven?: { odd: number; even: number };
   bigSmall?: { big: number; small: number };

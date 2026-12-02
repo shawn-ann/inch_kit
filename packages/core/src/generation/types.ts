@@ -30,8 +30,8 @@ export type WeightedNumber = {
 };
 
 export type CandidateMetrics = {
-  hotCold?: { hot: NumberCount[]; cold: NumberCount[] };
-  omissions?: Omission[];
+  hotCold?: { red: NumberCount[]; blue: NumberCount[] };
+  omissions?: { red: Omission[]; blue: Omission[] };
   sum?: number;
   oddEven?: { odd: number; even: number };
   bigSmall?: { big: number; small: number };
@@ -57,6 +57,14 @@ export type GenerationOptions = {
   seed?: number;
   rng?: () => number;
   maxAttemptsPerCandidate?: number;
+};
+
+export const STRATEGY_LABELS: Record<CandidateStrategy, string> = {
+  hot: "热号型",
+  cold: "冷号型",
+  omission: "遗漏型",
+  balanced: "均衡型",
+  random: "随机对照",
 };
 
 export class GenerationValidationError extends Error {
