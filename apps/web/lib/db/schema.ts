@@ -1,4 +1,10 @@
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import type { CandidateMetrics, DimensionKey } from "@inchkit/core";
+import {
+  integer,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 
 export const draws = sqliteTable("draws", {
   issue: text("issue").primaryKey(),
@@ -16,3 +22,27 @@ export const syncState = sqliteTable("sync_state", {
   latestIssue: text("latest_issue"),
   totalDraws: integer("total_draws").notNull().default(0),
 });
+
+export const picks = sqliteTable(
+  "picks",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    reds: text("reds", { mode: "json" }).$type<string[]>().notNull(),
+    blue: text("blue").notNull(),
+    strategy: text("strategy").notNull(),
+    referenceRange: integer("reference_range").notNull(),
+    dimensions: text("dimensions", { mode: "json" })
+      .$type<DimensionKey[]>()
+      .notNull(),
+    metrics: text("metrics", { mode: "json" })
+      .$type<CandidateMetrics>()
+      .notNull(),
+    explanation: text("explanation").notNull(),
+    status: text("status").$type<"pending">().notNull().default("pending"),
+    selectedAt: integer("selected_at").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("picks_numbers_unique").on(table.reds, table.blue),
+  ],
+);

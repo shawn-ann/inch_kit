@@ -26,6 +26,20 @@ CREATE TABLE IF NOT EXISTS sync_state (
   latest_issue TEXT,
   total_draws INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS picks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  reds TEXT NOT NULL,
+  blue TEXT NOT NULL,
+  strategy TEXT NOT NULL,
+  reference_range INTEGER NOT NULL,
+  dimensions TEXT NOT NULL,
+  metrics TEXT NOT NULL,
+  explanation TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  selected_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS picks_numbers_unique ON picks (reds, blue);
 `;
 
 export function createDb(filePath?: string): Db {
