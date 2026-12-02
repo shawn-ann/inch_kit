@@ -1,0 +1,12 @@
+{
+  "name": "inch-kit",
+  "private": true,
+  "packageManager": "pnpm@10.11.1",
+  "scripts": {
+    "dev": "pnpm --filter @inchkit/web dev",
+    "build": "pnpm --filter @inchkit/web build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint"
+  }
+}
