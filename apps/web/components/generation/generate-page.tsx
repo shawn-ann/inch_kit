@@ -11,6 +11,7 @@ import { LotteryTabs } from "../lottery-tabs";
 import { Toast } from "../toast";
 import { CandidateCard } from "./candidate-card";
 import { ParameterPanel } from "./parameter-panel";
+import { SelectionBar } from "./selection-bar";
 
 type SaveResult = {
   saved: unknown[];
@@ -162,6 +163,7 @@ export function GeneratePage() {
         <div className="flex flex-col gap-2">
           <p className="px-1 text-[10px] text-[#94A3B8]">
             已生成 {candidates.length} 组候选
+            {selected.size === 0 ? " · 勾选后可保存" : ""}
           </p>
           {candidates.map((candidate, index) => (
             <CandidateCard
@@ -174,23 +176,11 @@ export function GeneratePage() {
         </div>
       )}
 
-      {candidates.length > 0 ? (
-        <div className="fixed inset-x-0 bottom-16 z-10 mx-auto w-full max-w-[480px] px-4">
-          <div className="flex items-center gap-3 rounded-2xl border border-[#E9EDF3] bg-white p-2 shadow-[0_8px_24px_rgba(15,23,42,0.10)]">
-            <span className="flex-1 pl-2 text-[11px] text-[#64748B]">
-              已选 <strong className="text-[#0F172A]">{selected.size}</strong> 组
-            </span>
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={selected.size === 0 || saving}
-              className="rounded-xl bg-[#0F172A] px-5 py-2.5 text-xs font-bold text-white disabled:opacity-50"
-            >
-              {saving ? "保存中…" : "确定选择"}
-            </button>
-          </div>
-        </div>
-      ) : null}
+      <SelectionBar
+        count={selected.size}
+        onSave={handleSave}
+        saving={saving}
+      />
 
       {toast ? (
         <Toast
