@@ -1,6 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { RuleHelpSheet } from "./rule-help-sheet";
 import {
   STRATEGY_LABELS,
   type ConstraintKey,
@@ -39,14 +40,17 @@ function toggle<T>(items: T[], item: T): T[] {
 
 function Group({
   title,
+  description,
   children,
 }: {
   title: string;
+  description: string;
   children: ReactNode;
 }) {
   return (
     <div className="mb-3">
-      <p className="mb-2 text-[10px] font-semibold text-[#64748B]">{title}</p>
+      <p className="mb-1 text-[10px] font-semibold text-[#64748B]">{title}</p>
+      <p className="mb-2 text-[9px] text-[#94A3B8]">{description}</p>
       <div className="flex flex-wrap gap-1.5">{children}</div>
     </div>
   );
@@ -88,8 +92,21 @@ export function ParameterPanel({
   onGenerate: () => void;
   loading: boolean;
 }) {
+  const [helpOpen, setHelpOpen] = useState(false);
+
   return (
     <section className="rounded-[18px] bg-white p-4 shadow-[0_6px_18px_rgba(15,23,42,0.05)]">
+      <div className="mb-3 flex items-center justify-between">
+        <p className="text-xs font-bold text-[#0F172A]">生成参数</p>
+        <button
+          type="button"
+          onClick={() => setHelpOpen(true)}
+          className="rounded-full bg-[#F1F5F9] px-2.5 py-1 text-[10px] font-medium text-[#64748B]"
+        >
+          规则说明 ?
+        </button>
+      </div>
+
       <p className="mb-2 text-[10px] font-semibold text-[#64748B]">参考区间</p>
       <div className="mb-3 flex gap-1.5 rounded-xl bg-[#E9EDF3] p-1">
         {RANGES.map((range) => (
@@ -128,7 +145,10 @@ export function ParameterPanel({
         ))}
       </div>
 
-      <Group title="生成策略">
+      <Group
+        title="生成策略"
+        description="决定号码偏向哪种历史特征"
+      >
         {STRATEGIES.map((strategy) => (
           <Chip
             key={strategy}
@@ -144,7 +164,10 @@ export function ParameterPanel({
         ))}
       </Group>
 
-      <Group title="约束条件">
+      <Group
+        title="约束条件"
+        description="所有候选都必须满足"
+      >
         {CONSTRAINTS.map((constraint) => (
           <Chip
             key={constraint.key}
@@ -160,7 +183,10 @@ export function ParameterPanel({
         ))}
       </Group>
 
-      <Group title="展示指标">
+      <Group
+        title="展示指标"
+        description="只影响说明，不参与生成或过滤"
+      >
         {DISPLAY_METRICS.map((metric) => (
           <Chip
             key={metric.key}
@@ -189,6 +215,12 @@ export function ParameterPanel({
           至少选择一个生成策略
         </p>
       ) : null}
+
+      <RuleHelpSheet
+        open={helpOpen}
+        range={params.range}
+        onClose={() => setHelpOpen(false)}
+      />
     </section>
   );
 }

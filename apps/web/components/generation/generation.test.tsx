@@ -97,6 +97,27 @@ describe("ParameterPanel", () => {
     );
   });
 
+  it("shows group descriptions and opens the rule help sheet", () => {
+    render(
+      <ParameterPanel
+        params={params()}
+        onChange={() => {}}
+        onGenerate={() => {}}
+        loading={false}
+      />,
+    );
+
+    expect(screen.getByText("决定号码偏向哪种历史特征")).toBeInTheDocument();
+    expect(screen.getByText("所有候选都必须满足")).toBeInTheDocument();
+    expect(
+      screen.getByText("只影响说明，不参与生成或过滤"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "规则说明 ?" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "规则说明" })).toBeInTheDocument();
+  });
+
   it("disables generation when no strategy is selected", () => {
     render(
       <ParameterPanel
