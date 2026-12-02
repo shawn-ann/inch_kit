@@ -4,9 +4,11 @@ import {
   isValidCandidateNumbers,
   validateGenerationParams,
   type Candidate,
-  type DimensionKey,
+  type ConstraintKey,
+  type DisplayMetric,
   type GenerationParams,
   type GenerationRange,
+  type GenerationStrategy,
 } from "@inchkit/core";
 import type { Db } from "../db/client";
 import { deletePick, listPicks, savePicks } from "../db/picks";
@@ -21,13 +23,17 @@ function parseParams(value: unknown): GenerationParams | null {
   }
 
   const record = value as Record<string, unknown>;
-  const { range, count, dimensions } = record;
+  const { range, count, strategies, constraints, displayMetrics } = record;
 
   if (
     typeof range !== "number" ||
     typeof count !== "number" ||
-    !Array.isArray(dimensions) ||
-    !dimensions.every((dimension) => typeof dimension === "string")
+    !Array.isArray(strategies) ||
+    !strategies.every((strategy) => typeof strategy === "string") ||
+    !Array.isArray(constraints) ||
+    !constraints.every((constraint) => typeof constraint === "string") ||
+    !Array.isArray(displayMetrics) ||
+    !displayMetrics.every((metric) => typeof metric === "string")
   ) {
     return null;
   }
@@ -35,7 +41,9 @@ function parseParams(value: unknown): GenerationParams | null {
   return {
     range: range as GenerationRange,
     count: count as 3 | 5 | 10,
-    dimensions: dimensions as DimensionKey[],
+    strategies: strategies as GenerationStrategy[],
+    constraints: constraints as ConstraintKey[],
+    displayMetrics: displayMetrics as DisplayMetric[],
   };
 }
 
@@ -99,7 +107,7 @@ export function createSavePicksHandler(db: Db) {
       if (!isValidCandidateNumbers(value.reds, value.blue)) {
         return errorResponse(422, "invalid_candidate", "候选号码不合法");
       }
-      if (!isCandidateValid(value.reds, value.blue, params.dimensions)) {
+      if (!isCandidateValid(value.reds, value.blue, params.constraints)) {
         return errorResponse(422, "invalid_candidate", "候选号码不满足所选规则");
       }
     }

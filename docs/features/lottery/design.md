@@ -349,21 +349,21 @@ inch-kit/
 
 ## P2-1. 设计目标
 
-在 `packages/core` 中实现纯函数、可复现、可测试的规则生成器；Web 只负责参数、展示、生成请求和选号持久化。生成的每一注都必须满足所选硬约束，说明来自实际指标。
+在 `packages/core` 中实现纯函数、可复现、可测试的规则生成器；Web 只负责参数、展示、生成请求和选号持久化。生成策略决定抽样权重，约束条件统一过滤所有候选，展示指标只影响说明。
 
 ## P2-2. 架构
 
 ```text
 packages/core
-  ├─ generation/types.ts       参数、策略、候选、指标类型
+  ├─ generation/types.ts       参数、策略、约束、候选、指标类型
   ├─ generation/random.ts      可注入的伪随机数源
-  ├─ generation/weights.ts     冷热/遗漏权重计算
-  ├─ generation/rules.ts       硬约束校验
-  ├─ generation/generator.ts   加权抽样、策略、重试、说明
-  └─ test/generation.test.ts
+  ├─ generation/weights.ts     按策略计算权重
+  ├─ generation/rules.ts       参数校验、约束校验
+  ├─ generation/generator.ts   策略轮换、抽样、重试、去重
+  └─ generation/explanation.ts 基于策略与指标生成说明
 
 apps/web
-  ├─ lib/db/schema.ts          picks 表
+  ├─ lib/db/schema.ts          picks 表（strategies/constraints/display_metrics）
   ├─ lib/db/picks.ts           picks 读写
   ├─ lib/api/generate-handler.ts
   ├─ lib/api/picks-handler.ts
@@ -374,33 +374,30 @@ apps/web
   └─ components/generation/*
 ```
 
-依赖方向：`apps/web → packages/core`。生成算法不放在页面，也不放在 API handler。
-
 ## P2-3. 核心类型
 
 ```ts
-export type DimensionKey =
-  | "hot-cold"
-  | "omission"
-  | "sum"
-  | "odd-even"
-  | "big-small"
-  | "zones"
-  | "consecutive-repeat";
-
-export type CandidateStrategy =
+export type GenerationStrategy =
   | "hot"
   | "cold"
   | "omission"
   | "balanced"
   | "random";
 
-export type GenerationRange = 30 | 50 | 100;
+export type ConstraintKey =
+  | "sum"
+  | "odd-even"
+  | "big-small"
+  | "zones";
+
+export type DisplayMetric = "consecutive-repeat";
 
 export type GenerationParams = {
-  range: GenerationRange;
+  range: 30 | 50 | 100;
   count: 3 | 5 | 10;
-  dimensions: DimensionKey[];
+  strategies: GenerationStrategy[];
+  constraints: ConstraintKey[];
+  displayMetrics: DisplayMetric[];
 };
 
 export type CandidateMetrics = {
@@ -416,61 +413,49 @@ export type CandidateMetrics = {
 export type Candidate = {
   reds: string[];
   blue: string;
-  strategy: CandidateStrategy;
+  strategy: GenerationStrategy;
   strategyLabel: string;
   metrics: CandidateMetrics;
   explanation: string;
 };
 
-export type GenerationResult = {
-  candidates: Candidate[];
-  seed: number;
-};
-
-export class GenerationImpossibleError extends Error {}
+export type GenerationResult = { candidates: Candidate[]; seed: number };
 ```
+
+`STRATEGY_LABELS` 仍为：热号型 / 冷号型 / 遗漏型 / 均衡型 / 随机对照。
 
 ## P2-4. 随机数与可复现性
 
 - 核心只接受注入的 `rng: () => number`，或在 `options.seed` 下由 `createSeededRng(seed)` 创建。
-- 使用 mulberry32 或等价的小型 PRNG；相同 seed + 相同数据 + 相同参数必须得到相同候选。
-- Web 层用 `crypto.randomInt(0, 2 ** 32)` 生成 seed，传给核心；响应返回 seed 便于复现和排查。
-- 测试全部使用固定 seed，不依赖真实随机。
+- 使用 mulberry32；相同 seed + 相同数据 + 相同参数必须得到相同候选。
+- Web 层用 `crypto.randomInt(0, 2 ** 32)` 生成 seed，响应返回 seed。
+- 测试全部使用固定 seed。
 
-## P2-5. 权重规则
-
-对每个红球/蓝球计算：
-
-- 冷热：`hotWeight = 1 + countInRange`
-- 冷号：`coldWeight = 1 + (maxCountInRange - countInRange)`
-- 遗漏：`omissionWeight = 1 + currentOmission`
-- 均衡：`balancedWeight = sqrt(hotWeight * omissionWeight)`；只选中其中一个维度时退化为对应权重；都未选中时均匀权重。
-
-策略与权重：
+## P2-5. 生成策略权重
 
 | 策略 | 红球/蓝球权重 |
 | --- | --- |
-| 热号型 | 冷热权重（hotWeight） |
-| 冷号型 | 冷号权重（coldWeight） |
-| 遗漏型 | 遗漏权重 |
-| 均衡型 | 均衡权重 |
-| 随机对照 | 均匀权重 |
+| 热号型 | `1 + countInRange` |
+| 冷号型 | `1 + (maxCount - countInRange)` |
+| 遗漏型 | `1 + currentOmission` |
+| 均衡型 | `sqrt(hotWeight * omissionWeight)` |
+| 随机对照 | `1` |
 
-- 维度未选中时，对应策略自动降级为可用策略。
-- 加权抽样为**无放回**：红球抽 6 个，蓝球抽 1 个。
+- 策略是显式参数，不再由维度自动推导或降级。
+- 加权抽样为无放回：红球 6 个，蓝球 1 个。
 
-## P2-6. 硬约束
+## P2-6. 约束条件
 
-| 维度 | 校验 |
+| 条件 | 校验 |
 | --- | --- |
 | 和值 | `80 <= sum <= 120` |
 | 奇偶 | `2 <= oddCount <= 4` |
 | 大小 | `2 <= bigCount <= 4`（大号 17–33） |
 | 三区 | 每个区 `1 <= count <= 3` |
 
-- 只有用户选中的维度才校验。
-- 校验函数 `isCandidateValid(reds, blue, dimensions)` 必须独立可测。
-- 连号/重号只计算指标，不参与校验。
+- 只有选中的约束条件才校验；多个条件为 AND 关系。
+- `isCandidateValid(reds, blue, constraints)` 独立可测。
+- 连号/重号只计算展示指标，不参与校验。
 
 ## P2-7. 生成算法
 
@@ -484,38 +469,27 @@ export function generateCandidates(
 
 流程：
 
-1. 校验参数：`range` 合法、`count ∈ {3,5,10}`、`dimensions` 非空且无重复。
-2. 用 `getDrawsForRange` 取区间数据，计算冷热、遗漏和权重。
-3. 按候选序号选择策略。可用策略由维度决定：冷热 → 热号型/冷号型；遗漏 → 遗漏型；冷热 + 遗漏 → 增加均衡型；随机对照始终可用。只选硬约束时只使用随机对照。
-4. 每个候选最多重试 5000 次：
-   - 加权无放回抽 6 红 + 1 蓝。
-   - 校验硬约束。
-   - 校验与同批已有候选不完全重复。
-5. 达到上限仍失败：抛出 `GenerationImpossibleError`，不做静默放宽。
-6. 生成指标与说明文本，返回候选和 seed。
-
-边界：
-
-- 区间数据不足时按实际数据计算；说明中标注实际期数。
-- `count=10` 时循环策略并更换 seed，仍要求同批不重复。
-- 参数非法时抛出 `GenerationValidationError`（与“无解”区分）。
+1. 校验参数：range、count、strategies 非空且无重复、constraints/displayMetrics 合法且无重复。
+2. 取区间数据，按策略计算权重。
+3. 按 `params.strategies` 顺序循环选择策略；每个候选只使用一个策略。
+4. 每个候选最多重试 5000 次：加权抽样 → 约束校验 → 同批去重。
+5. 达到上限仍失败：抛出 `GenerationImpossibleError`，不放宽约束。
+6. 生成指标与说明，返回候选和 seed。
 
 ## P2-8. 说明文本
 
-说明由 `buildExplanation(candidate, params)` 生成，只使用实际指标：
+说明必须来自实际计算，包含：
 
-- 固定包含：策略标签、参考期数。
-- 选中冷热时：候选号码中最多 2 个最高频红球 + 1 个最低频红球（含次数）。
-- 选中遗漏时：候选号码中最多 2 个最大遗漏红球（含遗漏期数）。
-- 选中和值/奇偶/大小/三区时：实际数值。
-- 选中连号/重号时：实际数量。
-- 蓝球相关维度选中时，补充蓝球的次数或遗漏。
+- 策略标签、参考期数。
+- 热号型/冷号型/均衡型：候选号码中的热号/冷号及出现次数。
+- 遗漏型/均衡型：候选号码中的关键遗漏值。
+- 选中的约束条件：实际和值、奇偶比、大小比、三区分布。
+- 选中的展示指标：实际连号/重号数量。
+- 不展开未选内容，不使用“预测”“必出”等词。
 
-说明不出现“预测”“必出”“稳赚”等词。
+## P2-9. 数据库与迁移
 
-## P2-9. 数据库
-
-新增 `picks` 表：
+`picks` 表字段：
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
@@ -524,21 +498,38 @@ export function generateCandidates(
 | `blue` | TEXT | 蓝球 |
 | `strategy` | TEXT | 策略 key |
 | `reference_range` | INTEGER | 30/50/100 |
-| `dimensions` | TEXT (JSON) | 评估维度 |
-| `metrics` | TEXT (JSON) | 生成时的指标快照 |
+| `strategies` | TEXT (JSON) | 本次生成策略 |
+| `constraints` | TEXT (JSON) | 约束条件 |
+| `display_metrics` | TEXT (JSON) | 展示指标 |
+| `metrics` | TEXT (JSON) | 指标快照 |
 | `explanation` | TEXT | 说明快照 |
 | `status` | TEXT | Phase 2 固定 `pending` |
-| `selected_at` | INTEGER | 选中时间（Unix ms） |
+| `selected_at` | INTEGER | 选中时间 |
 | `created_at` | INTEGER | 入库时间 |
 
-- `(reds, blue)` 建唯一索引，防止重复号码。
-- Phase 2 不存目标期号；Phase 3 再决定匹配方式。
-- `picks` 与 `draws` 无外键关系。
+- `(reds, blue)` 唯一索引。
+- 预发布迁移：若检测到旧 `picks.dimensions`，增加新列、映射旧维度到新字段，再删除 `dimensions` 列；映射规则：`hot-cold` → `hot/cold`，`omission` → `omission`，同时存在时增加 `balanced`，始终增加 `random`；硬约束维度 → constraints；`consecutive-repeat` → displayMetrics。
+- Phase 2 不存目标期号。
 
 Repository：
 
 ```ts
-export type PickRecord = { id: number; reds: string[]; blue: string; strategy: string; referenceRange: number; dimensions: DimensionKey[]; metrics: CandidateMetrics; explanation: string; status: "pending"; selectedAt: number; createdAt: number };
+export type PickRecord = {
+  id: number;
+  reds: string[];
+  blue: string;
+  strategy: string;
+  referenceRange: number;
+  strategies: GenerationStrategy[];
+  constraints: ConstraintKey[];
+  displayMetrics: DisplayMetric[];
+  metrics: CandidateMetrics;
+  explanation: string;
+  status: "pending";
+  selectedAt: number;
+  createdAt: number;
+};
+
 export function savePicks(db: Db, candidates: Candidate[], params: GenerationParams, now?: number): { saved: PickRecord[]; duplicates: number };
 export function listPicks(db: Db): PickRecord[];
 export function deletePick(db: Db, id: number): boolean;
@@ -548,14 +539,14 @@ export function deletePick(db: Db, id: number): boolean;
 
 ```text
 POST /api/generate
-  body: { range: 30|50|100, count: 3|5|10, dimensions: DimensionKey[] }
-  200:  { candidates: Candidate[], seed: number }
-  422:  { error: "generation_impossible" | "invalid_params", message: string }
+  body: { range, count, strategies, constraints, displayMetrics }
+  200:  { candidates, seed }
+  422:  { error: "generation_impossible" | "invalid_params", message }
 
 POST /api/picks
-  body: { candidates: Candidate[], params: GenerationParams }
-  200:  { saved: PickRecord[], duplicates: number }
-  422:  { error: "invalid_candidate", message: string }
+  body: { candidates, params }
+  200:  { saved, duplicates }
+  422:  { error: "invalid_candidate" | "invalid_params", message }
 
 GET /api/picks
   200:  { items: PickRecord[] }
@@ -564,74 +555,55 @@ DELETE /api/picks?id=<id>
   200:  { deleted: boolean }
 ```
 
-- 服务端重新校验候选号码格式与硬约束，不能只信任客户端。
-- 生成与保存共用 `packages/core` 的类型和校验函数。
-- 删除不存在的 id 返回 `deleted: false`，不报 500。
+- 服务端重新校验候选号码与选中的约束条件。
+- 生成与保存共用 core 类型和校验函数。
 
 ## P2-11. 页面与导航
 
-新增底部标签组件：
-
 ```text
-/          走势（Phase 1）
+/          走势
 /generate  生成
 /picks     我的
 ```
 
-- `LotteryTabs` 使用 `next/link`，固定在手机视口底部；内容区底部留出安全间距。
-- 三个页面共享最大宽度 480px 与浅色规范。
-- Phase 1 页面加入底部标签，不改动原有走势功能。
+参数区三组：
 
-生成页：
+1. **生成策略**：热号型、冷号型、遗漏型、均衡型、随机对照；多选，至少一个；默认全选。
+2. **约束条件**：和值、奇偶、大小、三区；多选，可为空；默认和值。
+3. **展示指标**：连号/重号；默认关闭。
 
-- 参数区常驻：区间、组数、维度多选、重新生成。
-- 生成中显示加载态；无解显示明确提示。
-- 候选卡片：勾选、策略标签、号码球、指标标签、说明。
-- 底部固定“已选 N 组 + 确定选择”。
-- 保存成功清空勾选并提示“已保存 N 注”；重复号码提示“该号码已保存”。
+候选按策略顺序生成并循环；底部固定“已选 N 组 + 确定选择”。保存后清空勾选，提示“已保存 N 注”或“该号码已保存”。
 
-我的页：
-
-- 列表展示待开奖记录：号码、策略、参考区间、选中时间、说明。
-- 删除需要二次确认。
-- 空状态引导去生成页。
+我的页展示策略、参考区间、说明、选中时间和“待开奖”状态；删除需二次确认。
 
 ## P2-12. 测试策略
 
-- `packages/core`：
-  - 固定 seed 的可复现性。
-  - 5 种策略的权重偏向（统计断言 + 固定 seed）。
-  - 每条硬约束的通过/拒绝。
-  - 无解规则抛出 `GenerationImpossibleError`。
-  - 同批候选不重复。
-  - 说明中的和值/奇偶/大小/三区/连号/重号与号码一致。
-  - 维度未选中时对应规则不生效。
-- `apps/web`：
-  - picks 保存、重复跳过、列表、删除。
-  - `/api/generate` 参数校验、成功、无解。
-  - `/api/picks` 保存、重复、非法候选、删除。
-  - 生成页与我的页关键交互。
-- 端到端：生成 → 勾选 → 确定 → 我的可见 → 刷新仍在 → 删除。
+- 参数：空策略、非法策略/约束、重复项、空约束允许。
+- 策略顺序：单策略全部相同；多策略按顺序循环；10 组不重复。
+- 每策略权重生效；约束只校验选中的条件；展示指标只影响说明。
+- 说明中的指标与号码一致。
+- 无解抛 `GenerationImpossibleError`。
+- picks：保存、重复、列表、删除、旧表迁移。
+- API：参数校验、成功、无解、重复、非法候选。
+- UI：策略/约束/展示切换、空策略禁用、候选勾选、保存提示、删除确认。
 
 ## P2-13. 实施顺序
 
-1. core 生成类型、随机源、权重、约束与测试。
-2. 生成器、策略、说明与测试。
-3. picks 表、repository 与测试。
-4. `/api/generate`、`/api/picks` 与测试。
-5. 底部标签与 Phase 1 页面接入。
-6. 生成页与我的页。
-7. 空状态、错误、重复提示、删除确认。
-8. 完整验收、文档收尾。
+1. core 类型、参数校验、约束校验、迁移后的测试。
+2. 策略轮换、生成、说明。
+3. picks schema/migration/repository。
+4. API 更新。
+5. 参数区与生成页更新。
+6. 我的页更新。
+7. 全量验收与文档收尾。
 
 ## P2-14. 待确认问题
 
 | # | 问题 | 影响 | 状态 |
 | --- | --- | --- | --- |
-| 1 | ~~均衡权重采用几何平均是否合适？~~ | 已确认采用几何平均 | 已确认 |
-| 2 | ~~每个候选 5000 次重试上限是否足够？~~ | 已确认 5000 次，超过即报无解 | 已确认 |
-| 3 | ~~Phase 2 是否需要保存生成说明的快照？~~ | 已确认保存说明与指标快照 | 已确认 |
-| 4 | 期号匹配方式 | Phase 3 | 留到 Phase 3 |
+| 1 | 默认策略是否保持全选？ | 默认候选 | 本设计采用全选 |
+| 2 | 默认约束是否仅和值？ | 默认候选 | 本设计采用和值 |
+| 3 | 期号匹配方式 | Phase 3 | 留到 Phase 3 |
 
 ## P2-15. 变更记录
 
@@ -640,3 +612,5 @@ DELETE /api/picks?id=<id>
 | 2026-12-02 | 创建 Phase 2 技术设计草稿 | InchKit |
 | 2026-12-02 | 确认均衡权重、重试上限与说明快照，Phase 2 设计状态改为已确认 | InchKit |
 | 2026-12-02 | Phase 2 实现并通过验收，状态改为已实现 | InchKit |
+| 2026-12-02 | 将评估维度拆分为生成策略、约束条件、展示指标；更新类型、数据库、API 与页面设计 | InchKit |
+| 2026-12-02 | 完成策略/约束拆分修订，picks 表迁移与页面更新通过验收 | InchKit |

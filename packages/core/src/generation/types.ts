@@ -1,27 +1,24 @@
 import type { Draw, NumberCount, Omission } from "../types";
 
-export type DimensionKey =
-  | "hot-cold"
-  | "omission"
-  | "sum"
-  | "odd-even"
-  | "big-small"
-  | "zones"
-  | "consecutive-repeat";
-
-export type CandidateStrategy =
+export type GenerationStrategy =
   | "hot"
   | "cold"
   | "omission"
   | "balanced"
   | "random";
 
+export type ConstraintKey = "sum" | "odd-even" | "big-small" | "zones";
+
+export type DisplayMetric = "consecutive-repeat";
+
 export type GenerationRange = 30 | 50 | 100;
 
 export type GenerationParams = {
   range: GenerationRange;
   count: 3 | 5 | 10;
-  dimensions: DimensionKey[];
+  strategies: GenerationStrategy[];
+  constraints: ConstraintKey[];
+  displayMetrics: DisplayMetric[];
 };
 
 export type WeightedNumber = {
@@ -42,7 +39,7 @@ export type CandidateMetrics = {
 export type Candidate = {
   reds: string[];
   blue: string;
-  strategy: CandidateStrategy;
+  strategy: GenerationStrategy;
   strategyLabel: string;
   metrics: CandidateMetrics;
   explanation: string;
@@ -59,7 +56,7 @@ export type GenerationOptions = {
   maxAttemptsPerCandidate?: number;
 };
 
-export const STRATEGY_LABELS: Record<CandidateStrategy, string> = {
+export const STRATEGY_LABELS: Record<GenerationStrategy, string> = {
   hot: "热号型",
   cold: "冷号型",
   omission: "遗漏型",

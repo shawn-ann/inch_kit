@@ -4,9 +4,11 @@ import {
   GenerationValidationError,
   generateCandidates,
   validateGenerationParams,
-  type DimensionKey,
+  type ConstraintKey,
+  type DisplayMetric,
   type GenerationParams,
   type GenerationRange,
+  type GenerationStrategy,
 } from "@inchkit/core";
 import type { Db } from "../db/client";
 import { getAllDrawsAsc } from "../db/repository";
@@ -27,13 +29,17 @@ function parseParams(value: unknown): GenerationParams | null {
   }
 
   const record = value as Record<string, unknown>;
-  const { range, count, dimensions } = record;
+  const { range, count, strategies, constraints, displayMetrics } = record;
 
   if (
     typeof range !== "number" ||
     typeof count !== "number" ||
-    !Array.isArray(dimensions) ||
-    !dimensions.every((dimension) => typeof dimension === "string")
+    !Array.isArray(strategies) ||
+    !strategies.every((strategy) => typeof strategy === "string") ||
+    !Array.isArray(constraints) ||
+    !constraints.every((constraint) => typeof constraint === "string") ||
+    !Array.isArray(displayMetrics) ||
+    !displayMetrics.every((metric) => typeof metric === "string")
   ) {
     return null;
   }
@@ -41,7 +47,9 @@ function parseParams(value: unknown): GenerationParams | null {
   return {
     range: range as GenerationRange,
     count: count as 3 | 5 | 10,
-    dimensions: dimensions as DimensionKey[],
+    strategies: strategies as GenerationStrategy[],
+    constraints: constraints as ConstraintKey[],
+    displayMetrics: displayMetrics as DisplayMetric[],
   };
 }
 

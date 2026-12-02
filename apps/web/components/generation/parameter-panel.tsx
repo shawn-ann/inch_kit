@@ -1,31 +1,80 @@
 "use client";
 
-import type {
-  DimensionKey,
-  GenerationParams,
-  GenerationRange,
+import type { ReactNode } from "react";
+import {
+  STRATEGY_LABELS,
+  type ConstraintKey,
+  type DisplayMetric,
+  type GenerationParams,
+  type GenerationRange,
+  type GenerationStrategy,
 } from "@inchkit/core";
 
 const RANGES: GenerationRange[] = [30, 50, 100];
 const COUNTS: (3 | 5 | 10)[] = [3, 5, 10];
+const STRATEGIES: GenerationStrategy[] = [
+  "hot",
+  "cold",
+  "omission",
+  "balanced",
+  "random",
+];
 
-const DIMENSIONS: { key: DimensionKey; label: string }[] = [
-  { key: "hot-cold", label: "冷热" },
-  { key: "omission", label: "遗漏" },
+const CONSTRAINTS: { key: ConstraintKey; label: string }[] = [
   { key: "sum", label: "和值" },
   { key: "odd-even", label: "奇偶" },
   { key: "big-small", label: "大小" },
   { key: "zones", label: "三区" },
+];
+
+const DISPLAY_METRICS: { key: DisplayMetric; label: string }[] = [
   { key: "consecutive-repeat", label: "连号/重号" },
 ];
 
-function toggleDimension(
-  dimensions: DimensionKey[],
-  key: DimensionKey,
-): DimensionKey[] {
-  return dimensions.includes(key)
-    ? dimensions.filter((dimension) => dimension !== key)
-    : [...dimensions, key];
+function toggle<T>(items: T[], item: T): T[] {
+  return items.includes(item)
+    ? items.filter((current) => current !== item)
+    : [...items, item];
+}
+
+function Group({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="mb-3">
+      <p className="mb-2 text-[10px] font-semibold text-[#64748B]">{title}</p>
+      <div className="flex flex-wrap gap-1.5">{children}</div>
+    </div>
+  );
+}
+
+function Chip({
+  label,
+  active,
+  onClick,
+}: {
+  label: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={`rounded-full border px-3 py-1.5 text-[11px] transition ${
+        active
+          ? "border-[#BFDBFE] bg-[#EFF6FF] font-semibold text-[#1D4ED8]"
+          : "border-transparent bg-[#F1F5F9] text-[#64748B]"
+      }`}
+    >
+      {label}
+    </button>
+  );
 }
 
 export function ParameterPanel({
@@ -79,42 +128,67 @@ export function ParameterPanel({
         ))}
       </div>
 
-      <p className="mb-2 text-[10px] font-semibold text-[#64748B]">评估维度</p>
-      <div className="mb-4 flex flex-wrap gap-1.5">
-        {DIMENSIONS.map((dimension) => {
-          const active = params.dimensions.includes(dimension.key);
+      <Group title="生成策略">
+        {STRATEGIES.map((strategy) => (
+          <Chip
+            key={strategy}
+            label={STRATEGY_LABELS[strategy]}
+            active={params.strategies.includes(strategy)}
+            onClick={() =>
+              onChange({
+                ...params,
+                strategies: toggle(params.strategies, strategy),
+              })
+            }
+          />
+        ))}
+      </Group>
 
-          return (
-            <button
-              key={dimension.key}
-              type="button"
-              aria-pressed={active}
-              onClick={() =>
-                onChange({
-                  ...params,
-                  dimensions: toggleDimension(params.dimensions, dimension.key),
-                })
-              }
-              className={`rounded-full border px-3 py-1.5 text-[11px] transition ${
-                active
-                  ? "border-[#BFDBFE] bg-[#EFF6FF] font-semibold text-[#1D4ED8]"
-                  : "border-transparent bg-[#F1F5F9] text-[#64748B]"
-              }`}
-            >
-              {dimension.label}
-            </button>
-          );
-        })}
-      </div>
+      <Group title="约束条件">
+        {CONSTRAINTS.map((constraint) => (
+          <Chip
+            key={constraint.key}
+            label={constraint.label}
+            active={params.constraints.includes(constraint.key)}
+            onClick={() =>
+              onChange({
+                ...params,
+                constraints: toggle(params.constraints, constraint.key),
+              })
+            }
+          />
+        ))}
+      </Group>
+
+      <Group title="展示指标">
+        {DISPLAY_METRICS.map((metric) => (
+          <Chip
+            key={metric.key}
+            label={metric.label}
+            active={params.displayMetrics.includes(metric.key)}
+            onClick={() =>
+              onChange({
+                ...params,
+                displayMetrics: toggle(params.displayMetrics, metric.key),
+              })
+            }
+          />
+        ))}
+      </Group>
 
       <button
         type="button"
         onClick={onGenerate}
-        disabled={loading || params.dimensions.length === 0}
+        disabled={loading || params.strategies.length === 0}
         className="w-full rounded-xl bg-[#0F172A] py-3 text-xs font-bold text-white disabled:opacity-60"
       >
         {loading ? "生成中…" : `重新生成 ${params.count} 组`}
       </button>
+      {params.strategies.length === 0 ? (
+        <p className="mt-2 text-center text-[10px] text-[#B91C1C]">
+          至少选择一个生成策略
+        </p>
+      ) : null}
     </section>
   );
 }

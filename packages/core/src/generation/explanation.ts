@@ -4,6 +4,7 @@ import {
   type Candidate,
   type CandidateMetrics,
   type GenerationParams,
+  type GenerationStrategy,
 } from "./types";
 
 function findCount(
@@ -20,6 +21,14 @@ function findOmission(
   return items?.find((item) => item.number === number)?.value ?? 0;
 }
 
+function usesHotCold(strategy: GenerationStrategy): boolean {
+  return strategy === "hot" || strategy === "cold" || strategy === "balanced";
+}
+
+function usesOmission(strategy: GenerationStrategy): boolean {
+  return strategy === "omission" || strategy === "balanced";
+}
+
 export function buildExplanation(
   candidate: Pick<Candidate, "reds" | "blue" | "strategy">,
   metrics: CandidateMetrics,
@@ -31,7 +40,7 @@ export function buildExplanation(
     `参考近 ${draws.length} 期`,
   ];
 
-  if (params.dimensions.includes("hot-cold")) {
+  if (usesHotCold(candidate.strategy)) {
     const redEntries = candidate.reds
       .map((number) => ({
         number,
@@ -62,7 +71,7 @@ export function buildExplanation(
     );
   }
 
-  if (params.dimensions.includes("omission")) {
+  if (usesOmission(candidate.strategy)) {
     const redEntries = candidate.reds
       .map((number) => ({
         number,
@@ -84,26 +93,26 @@ export function buildExplanation(
     );
   }
 
-  if (params.dimensions.includes("sum") && metrics.sum !== undefined) {
+  if (params.constraints.includes("sum") && metrics.sum !== undefined) {
     parts.push(`和值：${metrics.sum}`);
   }
 
-  if (params.dimensions.includes("odd-even") && metrics.oddEven) {
+  if (params.constraints.includes("odd-even") && metrics.oddEven) {
     parts.push(`奇偶：${metrics.oddEven.odd}:${metrics.oddEven.even}`);
   }
 
-  if (params.dimensions.includes("big-small") && metrics.bigSmall) {
+  if (params.constraints.includes("big-small") && metrics.bigSmall) {
     parts.push(`大小：${metrics.bigSmall.big}:${metrics.bigSmall.small}`);
   }
 
-  if (params.dimensions.includes("zones") && metrics.zones) {
+  if (params.constraints.includes("zones") && metrics.zones) {
     parts.push(
       `三区：${metrics.zones[0]}:${metrics.zones[1]}:${metrics.zones[2]}`,
     );
   }
 
   if (
-    params.dimensions.includes("consecutive-repeat") &&
+    params.displayMetrics.includes("consecutive-repeat") &&
     metrics.consecutiveRepeat
   ) {
     parts.push(

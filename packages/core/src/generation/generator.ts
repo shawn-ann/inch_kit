@@ -8,11 +8,10 @@ import {
   STRATEGY_LABELS,
   type Candidate,
   type CandidateMetrics,
-  type CandidateStrategy,
-  type DimensionKey,
   type GenerationOptions,
   type GenerationParams,
   type GenerationResult,
+  type GenerationStrategy,
   type WeightedNumber,
 } from "./types";
 import { computeWeights } from "./weights";
@@ -20,59 +19,10 @@ import { computeWeights } from "./weights";
 export const DEFAULT_GENERATION_PARAMS: GenerationParams = {
   range: 50,
   count: 5,
-  dimensions: ["hot-cold", "omission", "sum"],
+  strategies: ["hot", "cold", "omission", "balanced", "random"],
+  constraints: ["sum"],
+  displayMetrics: [],
 };
-
-function availableStrategies(
-  dimensions: DimensionKey[],
-): CandidateStrategy[] {
-  const hasHotCold = dimensions.includes("hot-cold");
-  const hasOmission = dimensions.includes("omission");
-  const strategies: CandidateStrategy[] = [];
-
-  if (hasHotCold) {
-    strategies.push("hot", "cold");
-  }
-  if (hasOmission) {
-    strategies.push("omission");
-  }
-  if (hasHotCold && hasOmission) {
-    strategies.push("balanced");
-  }
-  strategies.push("random");
-
-  return strategies;
-}
-
-function effectiveWeightStrategy(
-  strategy: CandidateStrategy,
-  dimensions: DimensionKey[],
-): CandidateStrategy {
-  const hasHotCold = dimensions.includes("hot-cold");
-  const hasOmission = dimensions.includes("omission");
-
-  if ((strategy === "hot" || strategy === "cold") && hasHotCold) {
-    return strategy;
-  }
-
-  if (strategy === "omission" && hasOmission) {
-    return "omission";
-  }
-
-  if (strategy === "balanced") {
-    if (hasHotCold && hasOmission) {
-      return "balanced";
-    }
-    if (hasHotCold) {
-      return "hot";
-    }
-    if (hasOmission) {
-      return "omission";
-    }
-  }
-
-  return "random";
-}
 
 function weightedSample(
   weights: WeightedNumber[],
@@ -163,16 +113,12 @@ export function buildMetrics(
 function generateOne(
   draws: Draw[],
   params: GenerationParams,
-  strategy: CandidateStrategy,
+  strategy: GenerationStrategy,
   rng: () => number,
   seen: Set<string>,
   maxAttempts: number,
 ): Candidate {
-  const weightStrategy = effectiveWeightStrategy(
-    strategy,
-    params.dimensions,
-  );
-  const weights = computeWeights(draws, weightStrategy);
+  const weights = computeWeights(draws, strategy);
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const reds = weightedSample(weights.red, 6, rng).sort(
@@ -184,7 +130,7 @@ function generateOne(
       continue;
     }
 
-    if (!isCandidateValid(reds, blue, params.dimensions)) {
+    if (!isCandidateValid(reds, blue, params.constraints)) {
       continue;
     }
 
@@ -226,22 +172,17 @@ export function generateCandidates(
   const seed = options.seed ?? 0;
   const rng = options.rng ?? createSeededRng(seed);
   const maxAttempts = options.maxAttemptsPerCandidate ?? 5000;
-  const strategies = availableStrategies(params.dimensions);
   const seen = new Set<string>();
   const candidates: Candidate[] = [];
   const rangeDraws = getRangeDraws(draws, params);
 
   for (let index = 0; index < params.count; index += 1) {
-    const strategy = strategies[index % strategies.length] ?? "random";
+    const strategy = params.strategies[index % params.strategies.length];
+    if (!strategy) {
+      continue;
+    }
     candidates.push(
-      generateOne(
-        rangeDraws,
-        params,
-        strategy,
-        rng,
-        seen,
-        maxAttempts,
-      ),
+      generateOne(rangeDraws, params, strategy, rng, seen, maxAttempts),
     );
   }
 

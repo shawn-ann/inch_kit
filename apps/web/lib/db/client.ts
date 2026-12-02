@@ -32,7 +32,9 @@ CREATE TABLE IF NOT EXISTS picks (
   blue TEXT NOT NULL,
   strategy TEXT NOT NULL,
   reference_range INTEGER NOT NULL,
-  dimensions TEXT NOT NULL,
+  strategies TEXT NOT NULL,
+  constraints TEXT NOT NULL,
+  display_metrics TEXT NOT NULL,
   metrics TEXT NOT NULL,
   explanation TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending',
@@ -41,6 +43,82 @@ CREATE TABLE IF NOT EXISTS picks (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS picks_numbers_unique ON picks (reds, blue);
 `;
+
+type PicksColumn = { name: string };
+type LegacyPickRow = { id: number; dimensions: string };
+
+function migrateLegacyPicks(sqlite: Database.Database): void {
+  const columns = sqlite
+    .prepare("PRAGMA table_info(picks)")
+    .all() as PicksColumn[];
+  const names = new Set(columns.map((column) => column.name));
+
+  if (!names.has("dimensions")) {
+    return;
+  }
+
+  if (!names.has("strategies")) {
+    sqlite.exec(
+      "ALTER TABLE picks ADD COLUMN strategies TEXT NOT NULL DEFAULT '[]'",
+    );
+    sqlite.exec(
+      "ALTER TABLE picks ADD COLUMN constraints TEXT NOT NULL DEFAULT '[]'",
+    );
+    sqlite.exec(
+      "ALTER TABLE picks ADD COLUMN display_metrics TEXT NOT NULL DEFAULT '[]'",
+    );
+  }
+
+  const rows = sqlite
+    .prepare("SELECT id, dimensions FROM picks")
+    .all() as LegacyPickRow[];
+  const update = sqlite.prepare(
+    "UPDATE picks SET strategies = ?, constraints = ?, display_metrics = ? WHERE id = ?",
+  );
+  const constraints = new Set(["sum", "odd-even", "big-small", "zones"]);
+
+  for (const row of rows) {
+    let dimensions: string[] = [];
+    try {
+      const parsed = JSON.parse(row.dimensions) as unknown;
+      if (Array.isArray(parsed)) {
+        dimensions = parsed.filter(
+          (value): value is string => typeof value === "string",
+        );
+      }
+    } catch {
+      dimensions = [];
+    }
+
+    const strategies: string[] = [];
+    const hasHotCold = dimensions.includes("hot-cold");
+    const hasOmission = dimensions.includes("omission");
+
+    if (hasHotCold) {
+      strategies.push("hot", "cold");
+    }
+    if (hasOmission) {
+      strategies.push("omission");
+    }
+    if (hasHotCold && hasOmission) {
+      strategies.push("balanced");
+    }
+    strategies.push("random");
+
+    update.run(
+      JSON.stringify([...new Set(strategies)]),
+      JSON.stringify(dimensions.filter((value) => constraints.has(value))),
+      JSON.stringify(
+        dimensions.includes("consecutive-repeat")
+          ? ["consecutive-repeat"]
+          : [],
+      ),
+      row.id,
+    );
+  }
+
+  sqlite.exec("ALTER TABLE picks DROP COLUMN dimensions");
+}
 
 export function createDb(filePath?: string): Db {
   const target =
@@ -57,6 +135,7 @@ export function createDb(filePath?: string): Db {
     sqlite.pragma("journal_mode = WAL");
   }
   sqlite.exec(DDL);
+  migrateLegacyPicks(sqlite);
 
   return drizzle(sqlite, { schema });
 }

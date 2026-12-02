@@ -8,6 +8,7 @@ import {
   isValidCandidateNumbers,
   validateGenerationParams,
 } from "../src/generation";
+import type { GenerationParams } from "../src/generation";
 
 const draws: Draw[] = [
   {
@@ -41,6 +42,17 @@ function weightOf(
   number: string,
 ): number {
   return weights.find((item) => item.number === number)?.weight ?? 0;
+}
+
+function params(overrides: Partial<GenerationParams> = {}): GenerationParams {
+  return {
+    range: 50,
+    count: 5,
+    strategies: ["hot", "cold", "omission", "balanced", "random"],
+    constraints: ["sum"],
+    displayMetrics: [],
+    ...overrides,
+  };
 }
 
 describe("createSeededRng", () => {
@@ -87,9 +99,7 @@ describe("computeWeights", () => {
   it("uses the geometric mean for the balanced strategy", () => {
     const { red } = computeWeights(draws, "balanced");
 
-    // 02 appears twice and was last seen two draws ago.
     expect(weightOf(red, "02")).toBeCloseTo(Math.sqrt(3 * 3));
-    // 01 appears four times but has zero omission.
     expect(weightOf(red, "01")).toBeCloseTo(Math.sqrt(5 * 1));
   });
 
@@ -143,7 +153,6 @@ describe("isCandidateValid", () => {
   it("ignores constraints that were not selected", () => {
     const allSmall = ["01", "02", "03", "04", "05", "06"];
     expect(isCandidateValid(allSmall, "10", [])).toBe(true);
-    expect(isCandidateValid(allSmall, "10", ["consecutive-repeat"])).toBe(true);
   });
 });
 
@@ -171,43 +180,40 @@ describe("isValidCandidateNumbers", () => {
 });
 
 describe("validateGenerationParams", () => {
-  it("accepts valid params", () => {
+  it("accepts valid params and empty constraints/display metrics", () => {
+    expect(() => validateGenerationParams(params())).not.toThrow();
     expect(() =>
-      validateGenerationParams({
-        range: 50,
-        count: 5,
-        dimensions: ["hot-cold", "omission", "sum"],
-      }),
+      validateGenerationParams(
+        params({ constraints: [], displayMetrics: [] }),
+      ),
     ).not.toThrow();
   });
 
-  it("rejects empty dimensions, invalid count, invalid range and duplicates", () => {
+  it("rejects empty or duplicate strategies", () => {
+    expect(() => validateGenerationParams(params({ strategies: [] }))).toThrow(
+      GenerationValidationError,
+    );
     expect(() =>
-      validateGenerationParams({ range: 50, count: 5, dimensions: [] }),
+      validateGenerationParams(params({ strategies: ["hot", "hot"] })),
     ).toThrow(GenerationValidationError);
+  });
 
+  it("rejects invalid count, range, constraints and display metrics", () => {
     expect(() =>
-      validateGenerationParams({
-        range: 50,
-        count: 4 as unknown as 3,
-        dimensions: ["sum"],
-      }),
+      validateGenerationParams(params({ count: 4 as unknown as 3 })),
     ).toThrow(GenerationValidationError);
-
     expect(() =>
-      validateGenerationParams({
-        range: "all" as unknown as 30,
-        count: 5,
-        dimensions: ["sum"],
-      }),
+      validateGenerationParams(params({ range: "all" as unknown as 30 })),
     ).toThrow(GenerationValidationError);
-
     expect(() =>
-      validateGenerationParams({
-        range: 50,
-        count: 5,
-        dimensions: ["sum", "sum"],
-      }),
+      validateGenerationParams(
+        params({ constraints: ["bogus" as unknown as "sum"] }),
+      ),
+    ).toThrow(GenerationValidationError);
+    expect(() =>
+      validateGenerationParams(
+        params({ displayMetrics: ["bogus" as unknown as "consecutive-repeat"] }),
+      ),
     ).toThrow(GenerationValidationError);
   });
 });

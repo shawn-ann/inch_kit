@@ -49,7 +49,9 @@ describe("POST /api/generate", () => {
       request({
         range: 50,
         count: 5,
-        dimensions: ["hot-cold", "omission", "sum"],
+        strategies: ["hot", "cold", "omission", "balanced", "random"],
+        constraints: ["sum"],
+        displayMetrics: [],
       }),
     );
     const body = (await response.json()) as GenerationResult;
@@ -59,18 +61,20 @@ describe("POST /api/generate", () => {
     expect(generate).toHaveBeenCalledWith([], {
       range: 50,
       count: 5,
-      dimensions: ["hot-cold", "omission", "sum"],
+      strategies: ["hot", "cold", "omission", "balanced", "random"],
+      constraints: ["sum"],
+      displayMetrics: [],
     }, { seed: 123 });
   });
 
-  it("rejects empty dimensions and invalid counts", async () => {
+  it("rejects empty strategies and invalid counts", async () => {
     const handler = createGenerateHandler({ db });
 
     const empty = await handler(
-      request({ range: 50, count: 5, dimensions: [] }),
+      request({ range: 50, count: 5, strategies: [], constraints: [], displayMetrics: [] }),
     );
     const invalidCount = await handler(
-      request({ range: 50, count: 4, dimensions: ["sum"] }),
+      request({ range: 50, count: 4, strategies: ["random"], constraints: ["sum"], displayMetrics: [] }),
     );
 
     expect(empty.status).toBe(422);
@@ -85,7 +89,7 @@ describe("POST /api/generate", () => {
     const handler = createGenerateHandler({ db, generate });
 
     const response = await handler(
-      request({ range: 50, count: 5, dimensions: ["sum"] }),
+      request({ range: 50, count: 5, strategies: ["random"], constraints: ["sum"], displayMetrics: [] }),
     );
 
     expect(response.status).toBe(422);

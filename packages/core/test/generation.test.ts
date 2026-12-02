@@ -30,28 +30,29 @@ function makeDraws(count: number): Draw[] {
 
 const draws = makeDraws(50);
 
+function params(overrides: Partial<GenerationParams> = {}): GenerationParams {
+  return { ...DEFAULT_GENERATION_PARAMS, ...overrides };
+}
+
 function candidateKey(candidate: { reds: string[]; blue: string }): string {
   return `${candidate.reds.join(",")}|${candidate.blue}`;
 }
 
 describe("generateCandidates", () => {
-  it("is deterministic for the same seed", () => {
-    const first = generateCandidates(draws, DEFAULT_GENERATION_PARAMS, {
-      seed: 123,
-    });
-    const second = generateCandidates(draws, DEFAULT_GENERATION_PARAMS, {
-      seed: 123,
-    });
+  it("is deterministic for the same seed and params", () => {
+    const first = generateCandidates(draws, params(), { seed: 123 });
+    const second = generateCandidates(draws, params(), { seed: 123 });
 
     expect(first).toEqual(second);
   });
 
-  it("generates five default candidates with the default strategy order", () => {
-    const result = generateCandidates(draws, DEFAULT_GENERATION_PARAMS, {
-      seed: 123,
-    });
+  it("uses the selected strategy order and cycles for five candidates", () => {
+    const result = generateCandidates(
+      draws,
+      params({ strategies: ["hot", "cold", "omission", "balanced", "random"] }),
+      { seed: 123 },
+    );
 
-    expect(result.candidates).toHaveLength(5);
     expect(result.candidates.map((candidate) => candidate.strategy)).toEqual([
       "hot",
       "cold",
@@ -61,110 +62,98 @@ describe("generateCandidates", () => {
     ]);
   });
 
-  it("keeps every candidate within the selected hard constraints", () => {
-    const result = generateCandidates(draws, DEFAULT_GENERATION_PARAMS, {
-      seed: 456,
+  it("uses one strategy for every candidate when only one is selected", () => {
+    const result = generateCandidates(
+      draws,
+      params({ strategies: ["random"] }),
+      { seed: 124 },
+    );
+
+    expect(
+      result.candidates.every((candidate) => candidate.strategy === "random"),
+    ).toBe(true);
+  });
+
+  it("cycles multiple strategies in order", () => {
+    const result = generateCandidates(
+      draws,
+      params({ strategies: ["hot", "omission", "random"] }),
+      { seed: 125 },
+    );
+
+    expect(result.candidates.map((candidate) => candidate.strategy)).toEqual([
+      "hot",
+      "omission",
+      "random",
+      "hot",
+      "omission",
+    ]);
+  });
+
+  it("applies every selected constraint to every candidate", () => {
+    const selected = params({
+      strategies: ["random"],
+      constraints: ["sum", "odd-even", "big-small", "zones"],
     });
+    const result = generateCandidates(draws, selected, { seed: 456 });
 
     for (const candidate of result.candidates) {
       expect(
         isCandidateValid(
           candidate.reds,
           candidate.blue,
-          DEFAULT_GENERATION_PARAMS.dimensions,
+          selected.constraints,
         ),
       ).toBe(true);
     }
   });
 
-  it("does not repeat candidates within one batch", () => {
-    const result = generateCandidates(draws, DEFAULT_GENERATION_PARAMS, {
-      seed: 789,
-    });
+  it("does not constrain sum when sum is not selected", () => {
+    const result = generateCandidates(
+      draws,
+      params({ strategies: ["random"], constraints: [] }),
+      { seed: 457 },
+    );
 
+    expect(
+      result.candidates.every(
+        (candidate) =>
+          candidate.metrics.sum !== undefined &&
+          candidate.metrics.sum >= 21 &&
+          candidate.metrics.sum <= 183,
+      ),
+    ).toBe(true);
+    expect(
+      result.candidates.every(
+        (candidate) => candidate.explanation.includes("和值") === false,
+      ),
+    ).toBe(true);
+  });
+
+  it("does not repeat candidates within one batch", () => {
+    const result = generateCandidates(draws, params(), { seed: 789 });
     const keys = result.candidates.map(candidateKey);
+
     expect(new Set(keys).size).toBe(keys.length);
   });
 
   it("never repeats candidates when generating ten", () => {
     const result = generateCandidates(
       draws,
-      { range: 50, count: 10, dimensions: ["hot-cold", "omission", "sum"] },
+      params({ count: 10 }),
       { seed: 111 },
     );
-
     const keys = result.candidates.map(candidateKey);
+
     expect(keys).toHaveLength(10);
     expect(new Set(keys).size).toBe(10);
-  });
-
-  it("uses only the random strategy when only hard constraints are selected", () => {
-    const params: GenerationParams = {
-      range: 50,
-      count: 5,
-      dimensions: ["sum"],
-    };
-
-    const result = generateCandidates(draws, params, { seed: 222 });
-
-    expect(
-      result.candidates.every((candidate) => candidate.strategy === "random"),
-    ).toBe(true);
-
-    for (const candidate of result.candidates) {
-      expect(isCandidateValid(candidate.reds, candidate.blue, ["sum"])).toBe(
-        true,
-      );
-    }
-  });
-
-  it("uses hot/cold strategies only when the hot-cold dimension is selected", () => {
-    const result = generateCandidates(
-      draws,
-      { range: 50, count: 5, dimensions: ["hot-cold"] },
-      { seed: 223 },
-    );
-
-    expect(new Set(result.candidates.map((candidate) => candidate.strategy))).toEqual(
-      new Set(["hot", "cold", "random"]),
-    );
-  });
-
-  it("uses the omission strategy only when omission is selected", () => {
-    const result = generateCandidates(
-      draws,
-      { range: 50, count: 5, dimensions: ["omission"] },
-      { seed: 224 },
-    );
-
-    expect(
-      new Set(result.candidates.map((candidate) => candidate.strategy)),
-    ).toEqual(new Set(["omission", "random"]));
-  });
-
-  it("enforces odd-even only when selected", () => {
-    const result = generateCandidates(
-      draws,
-      { range: 50, count: 5, dimensions: ["odd-even"] },
-      { seed: 333 },
-    );
-
-    for (const candidate of result.candidates) {
-      const odd = candidate.reds.filter((number) => Number(number) % 2 === 1)
-        .length;
-      expect(odd).toBeGreaterThanOrEqual(2);
-      expect(odd).toBeLessThanOrEqual(4);
-      expect(isCandidateValid(candidate.reds, candidate.blue, ["odd-even"])).toBe(
-        true,
-      );
-    }
   });
 
   it("throws when the constraints cannot be satisfied", () => {
     expect(() =>
       generateCandidates(
         draws,
-        { range: 50, count: 3, dimensions: ["sum"] },
+        params({ count: 3, strategies: ["random"], constraints: ["sum"] }),
         { rng: () => 0, maxAttemptsPerCandidate: 5 },
       ),
     ).toThrow(GenerationImpossibleError);
@@ -173,7 +162,7 @@ describe("generateCandidates", () => {
   it("works with a short history and reports the actual period count", () => {
     const result = generateCandidates(
       draws.slice(0, 3),
-      { range: 50, count: 3, dimensions: ["hot-cold", "omission", "sum"] },
+      params({ count: 3 }),
       { seed: 444 },
     );
 
@@ -183,45 +172,42 @@ describe("generateCandidates", () => {
 
   it("throws GenerationValidationError for invalid params", () => {
     expect(() =>
-      generateCandidates(draws, { range: 50, count: 5, dimensions: [] }),
+      generateCandidates(draws, params({ strategies: [] })),
     ).toThrow(GenerationValidationError);
   });
 });
 
 describe("candidate explanations", () => {
-  it("only includes selected dimensions and uses actual metrics", () => {
-    const result = generateCandidates(draws, DEFAULT_GENERATION_PARAMS, {
-      seed: 555,
-    });
-    const candidate = result.candidates[0]!;
-    const metrics = candidate.metrics;
+  it("shows hot/cold details only for hot/cold/balanced strategies", () => {
+    const result = generateCandidates(
+      draws,
+      params({ strategies: ["hot", "omission", "random"], constraints: ["sum"] }),
+      { seed: 555 },
+    );
 
-    expect(candidate.explanation).toContain("热号型");
-    expect(candidate.explanation).toContain("近 50 期");
-    expect(candidate.explanation).toContain(`和值：${metrics.sum}`);
+    const [hot, omission, random] = result.candidates;
 
-    const odd = candidate.reds.filter((number) => Number(number) % 2 === 1)
-      .length;
-    expect(candidate.explanation).not.toContain(`奇偶：${odd}:${6 - odd}`);
-    expect(candidate.explanation).not.toContain("三区：");
+    expect(hot?.strategy).toBe("hot");
+    expect(hot?.explanation).toContain("热号：");
+    expect(hot?.explanation).toContain("冷号：");
+    expect(hot?.explanation).not.toContain("遗漏：");
+
+    expect(omission?.strategy).toBe("omission");
+    expect(omission?.explanation).toContain("遗漏：");
+    expect(omission?.explanation).not.toContain("热号：");
+
+    expect(random?.strategy).toBe("random");
+    expect(random?.explanation).not.toContain("热号：");
+    expect(random?.explanation).not.toContain("遗漏：");
   });
 
-  it("reports all selected dimensions with values matching the numbers", () => {
-    const params: GenerationParams = {
-      range: 50,
-      count: 5,
-      dimensions: [
-        "hot-cold",
-        "omission",
-        "sum",
-        "odd-even",
-        "big-small",
-        "zones",
-        "consecutive-repeat",
-      ],
-    };
-
-    const result = generateCandidates(draws, params, { seed: 666 });
+  it("reports selected constraints with values matching the numbers", () => {
+    const selected = params({
+      strategies: ["random"],
+      constraints: ["sum", "odd-even", "big-small", "zones"],
+      displayMetrics: ["consecutive-repeat"],
+    });
+    const result = generateCandidates(draws, selected, { seed: 666 });
     const candidate = result.candidates[0]!;
     const numbers = candidate.reds.map(Number);
     const sum = numbers.reduce((total, number) => total + number, 0);
@@ -241,5 +227,15 @@ describe("candidate explanations", () => {
     );
     expect(candidate.explanation).toContain("连号：");
     expect(candidate.explanation).toContain("重号：");
+  });
+
+  it("does not show display metrics unless selected", () => {
+    const result = generateCandidates(
+      draws,
+      params({ strategies: ["random"], displayMetrics: [] }),
+      { seed: 667 },
+    );
+
+    expect(result.candidates[0]?.explanation).not.toContain("连号：");
   });
 });

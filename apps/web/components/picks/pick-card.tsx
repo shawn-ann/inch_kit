@@ -2,13 +2,13 @@
 
 import {
   STRATEGY_LABELS,
-  type CandidateStrategy,
+  type GenerationStrategy,
 } from "@inchkit/core";
 import type { PickRecord } from "@/lib/db/picks";
 import { DrawBalls } from "../ball";
 
 function strategyLabel(strategy: string): string {
-  return STRATEGY_LABELS[strategy as CandidateStrategy] ?? strategy;
+  return STRATEGY_LABELS[strategy as GenerationStrategy] ?? strategy;
 }
 
 function formatTime(timestamp: number): string {

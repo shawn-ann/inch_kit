@@ -1,8 +1,10 @@
 import type {
   Candidate,
   CandidateMetrics,
-  DimensionKey,
+  ConstraintKey,
+  DisplayMetric,
   GenerationParams,
+  GenerationStrategy,
 } from "@inchkit/core";
 import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "./client";
@@ -14,7 +16,9 @@ export type PickRecord = {
   blue: string;
   strategy: string;
   referenceRange: number;
-  dimensions: DimensionKey[];
+  strategies: GenerationStrategy[];
+  constraints: ConstraintKey[];
+  displayMetrics: DisplayMetric[];
   metrics: CandidateMetrics;
   explanation: string;
   status: "pending";
@@ -29,7 +33,9 @@ function toRecord(row: typeof picksTable.$inferSelect): PickRecord {
     blue: row.blue,
     strategy: row.strategy,
     referenceRange: row.referenceRange,
-    dimensions: row.dimensions,
+    strategies: row.strategies,
+    constraints: row.constraints,
+    displayMetrics: row.displayMetrics,
     metrics: row.metrics,
     explanation: row.explanation,
     status: row.status,
@@ -71,7 +77,9 @@ export function savePicks(
         blue: candidate.blue,
         strategy: candidate.strategy,
         referenceRange: params.range,
-        dimensions: params.dimensions,
+        strategies: params.strategies,
+        constraints: params.constraints,
+        displayMetrics: params.displayMetrics,
         metrics: candidate.metrics,
         explanation: candidate.explanation,
         status: "pending",

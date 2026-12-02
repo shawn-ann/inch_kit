@@ -1,3 +1,7 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Candidate, GenerationParams } from "@inchkit/core";
 import { createDb, type Db } from "./client";
@@ -6,7 +10,9 @@ import { deletePick, listPicks, savePicks } from "./picks";
 const params: GenerationParams = {
   range: 50,
   count: 5,
-  dimensions: ["sum"],
+  strategies: ["random"],
+  constraints: ["sum"],
+  displayMetrics: [],
 };
 
 function candidate(
@@ -53,7 +59,8 @@ describe("picks repository", () => {
     const high = items.find((pick) => pick.blue === "10");
 
     expect(items).toHaveLength(2);
-    expect(high?.dimensions).toEqual(["sum"]);
+    expect(high?.strategies).toEqual(["random"]);
+    expect(high?.constraints).toEqual(["sum"]);
     expect(high?.metrics).toEqual({ sum: 107 });
     expect(high?.status).toBe("pending");
   });
@@ -96,6 +103,57 @@ describe("picks repository", () => {
     expect(listPicks(db).map((pick) => pick.selectedAt)).toEqual([
       2_000, 1_000,
     ]);
+  });
+
+  it("migrates the legacy dimensions column", () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "inchkit-picks-"));
+    const file = path.join(directory, "legacy.db");
+    const legacy = new Database(file);
+
+    legacy.exec(`
+      CREATE TABLE picks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        reds TEXT NOT NULL,
+        blue TEXT NOT NULL,
+        strategy TEXT NOT NULL,
+        reference_range INTEGER NOT NULL,
+        dimensions TEXT NOT NULL,
+        metrics TEXT NOT NULL,
+        explanation TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        selected_at INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      INSERT INTO picks (reds, blue, strategy, reference_range, dimensions, metrics, explanation, selected_at, created_at)
+      VALUES ('["02","14","19","21","24","27"]', '10', 'balanced', 50,
+        '["hot-cold","omission","sum","consecutive-repeat"]', '{}', 'legacy', 1000, 1000);
+    `);
+    legacy.close();
+
+    const migrated = createDb(file);
+    const items = listPicks(migrated);
+
+    expect(items).toHaveLength(1);
+    expect(items[0]?.strategies).toEqual([
+      "hot",
+      "cold",
+      "omission",
+      "balanced",
+      "random",
+    ]);
+    expect(items[0]?.constraints).toEqual(["sum"]);
+    expect(items[0]?.displayMetrics).toEqual(["consecutive-repeat"]);
+
+    const columns = (
+      migrated as unknown as {
+        $client: Database.Database;
+      }
+    ).$client.prepare("PRAGMA table_info(picks)").all() as { name: string }[];
+    expect(columns.map((column) => column.name)).not.toContain("dimensions");
+    expect(columns.map((column) => column.name)).toContain("strategies");
+
+    (migrated as unknown as { $client: { close: () => void } }).$client.close();
+    fs.rmSync(directory, { recursive: true, force: true });
   });
 
   it("deletes existing picks and reports missing ids", () => {

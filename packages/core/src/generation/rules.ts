@@ -1,22 +1,33 @@
 import { ALL_BLUE_NUMBERS, ALL_RED_NUMBERS } from "../constants";
 import type {
-  DimensionKey,
+  ConstraintKey,
+  DisplayMetric,
   GenerationParams,
   GenerationRange,
+  GenerationStrategy,
 } from "./types";
 import { GenerationValidationError } from "./types";
 
 const VALID_RANGES: GenerationRange[] = [30, 50, 100];
 const VALID_COUNTS = [3, 5, 10];
-const VALID_DIMENSIONS: DimensionKey[] = [
-  "hot-cold",
+const VALID_STRATEGIES: GenerationStrategy[] = [
+  "hot",
+  "cold",
   "omission",
+  "balanced",
+  "random",
+];
+const VALID_CONSTRAINTS: ConstraintKey[] = [
   "sum",
   "odd-even",
   "big-small",
   "zones",
-  "consecutive-repeat",
 ];
+const VALID_DISPLAY_METRICS: DisplayMetric[] = ["consecutive-repeat"];
+
+function hasDuplicates<T>(items: T[]): boolean {
+  return new Set(items).size !== items.length;
+}
 
 export function validateGenerationParams(params: GenerationParams): void {
   if (!VALID_RANGES.includes(params.range)) {
@@ -27,17 +38,37 @@ export function validateGenerationParams(params: GenerationParams): void {
     throw new GenerationValidationError("候选组数只能是 3、5 或 10 组");
   }
 
-  if (params.dimensions.length === 0) {
-    throw new GenerationValidationError("至少选择一个评估维度");
+  if (!Array.isArray(params.strategies) || params.strategies.length === 0) {
+    throw new GenerationValidationError("至少选择一个生成策略");
   }
 
-  if (new Set(params.dimensions).size !== params.dimensions.length) {
-    throw new GenerationValidationError("评估维度不能重复");
+  if (hasDuplicates(params.strategies)) {
+    throw new GenerationValidationError("生成策略不能重复");
   }
 
-  for (const dimension of params.dimensions) {
-    if (!VALID_DIMENSIONS.includes(dimension)) {
-      throw new GenerationValidationError(`未知评估维度: ${dimension}`);
+  for (const strategy of params.strategies) {
+    if (!VALID_STRATEGIES.includes(strategy)) {
+      throw new GenerationValidationError(`未知生成策略: ${strategy}`);
+    }
+  }
+
+  if (hasDuplicates(params.constraints)) {
+    throw new GenerationValidationError("约束条件不能重复");
+  }
+
+  for (const constraint of params.constraints) {
+    if (!VALID_CONSTRAINTS.includes(constraint)) {
+      throw new GenerationValidationError(`未知约束条件: ${constraint}`);
+    }
+  }
+
+  if (hasDuplicates(params.displayMetrics)) {
+    throw new GenerationValidationError("展示指标不能重复");
+  }
+
+  for (const metric of params.displayMetrics) {
+    if (!VALID_DISPLAY_METRICS.includes(metric)) {
+      throw new GenerationValidationError(`未知展示指标: ${metric}`);
     }
   }
 }
@@ -64,7 +95,7 @@ export function isValidCandidateNumbers(
 export function isCandidateValid(
   reds: string[],
   blue: string,
-  dimensions: DimensionKey[],
+  constraints: ConstraintKey[],
 ): boolean {
   if (!isValidCandidateNumbers(reds, blue)) {
     return false;
@@ -86,20 +117,20 @@ export function isCandidateValid(
     }
   }
 
-  if (dimensions.includes("sum") && (sum < 80 || sum > 120)) {
+  if (constraints.includes("sum") && (sum < 80 || sum > 120)) {
     return false;
   }
 
-  if (dimensions.includes("odd-even") && (odd < 2 || odd > 4)) {
+  if (constraints.includes("odd-even") && (odd < 2 || odd > 4)) {
     return false;
   }
 
-  if (dimensions.includes("big-small") && (big < 2 || big > 4)) {
+  if (constraints.includes("big-small") && (big < 2 || big > 4)) {
     return false;
   }
 
   if (
-    dimensions.includes("zones") &&
+    constraints.includes("zones") &&
     zones.some((count) => count < 1 || count > 3)
   ) {
     return false;

@@ -1,6 +1,6 @@
 import { ALL_BLUE_NUMBERS, ALL_RED_NUMBERS } from "../constants";
 import type { Draw } from "../types";
-import type { CandidateStrategy, WeightedNumber } from "./types";
+import type { GenerationStrategy, WeightedNumber } from "./types";
 
 function countNumbers(
   draws: Draw[],
@@ -53,7 +53,7 @@ function buildWeights(
   numbers: string[],
   counts: Map<string, number>,
   omissions: Map<string, number>,
-  strategy: CandidateStrategy,
+  strategy: GenerationStrategy,
 ): WeightedNumber[] {
   const maximum = maxCount(counts);
 
@@ -81,7 +81,7 @@ function buildWeights(
 
 export function computeWeights(
   draws: Draw[],
-  strategy: CandidateStrategy,
+  strategy: GenerationStrategy,
 ): { red: WeightedNumber[]; blue: WeightedNumber[] } {
   const redCounts = countNumbers(draws, ALL_RED_NUMBERS, (draw) => draw.reds);
   const blueCounts = countNumbers(draws, ALL_BLUE_NUMBERS, (draw) => [

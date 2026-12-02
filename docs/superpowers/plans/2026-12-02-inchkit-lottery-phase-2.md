@@ -1,5 +1,7 @@
 # 双色球 Phase 2 实施计划
 
+> **2026-12-02 修订**：执行完成后，将“评估维度”拆分为“生成策略 + 约束条件 + 展示指标”，随机对照成为显式策略。以 `docs/features/lottery/requirements/phase-2.md` 与 `docs/features/lottery/design.md` 的 Phase 2 部分为准；下方部分任务描述为初版记录。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 在现有 Phase 1 基础上增加规则化号码生成、候选勾选和待开奖记录，形成“生成 → 选号 → 我的”闭环。

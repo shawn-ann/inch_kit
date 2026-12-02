@@ -29,7 +29,7 @@ function params(overrides: Partial<GenerationParams> = {}): GenerationParams {
 }
 
 describe("ParameterPanel", () => {
-  it("renders the default range, count and dimensions", () => {
+  it("renders defaults: all strategies, sum constraint, no display metrics", () => {
     render(
       <ParameterPanel
         params={params()}
@@ -47,21 +47,25 @@ describe("ParameterPanel", () => {
       "aria-pressed",
       "true",
     );
-    expect(screen.getByRole("button", { name: "冷热" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    expect(screen.getByRole("button", { name: "遗漏" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+
+    for (const label of ["热号型", "冷号型", "遗漏型", "均衡型", "随机对照"]) {
+      expect(screen.getByRole("button", { name: label })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+    }
+
     expect(screen.getByRole("button", { name: "和值" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
+    expect(screen.getByRole("button", { name: "连号/重号" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
   });
 
-  it("reports range and dimension changes", () => {
+  it("reports range, strategy, constraint and display changes", () => {
     const onChange = vi.fn();
     render(
       <ParameterPanel
@@ -77,23 +81,34 @@ describe("ParameterPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "奇偶" }));
     expect(onChange).toHaveBeenCalledWith(
-      params({ dimensions: [...DEFAULT_GENERATION_PARAMS.dimensions, "odd-even"] }),
+      params({ constraints: ["sum", "odd-even"] }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "随机对照" }));
+    expect(onChange).toHaveBeenCalledWith(
+      params({
+        strategies: ["hot", "cold", "omission", "balanced"],
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "连号/重号" }));
+    expect(onChange).toHaveBeenCalledWith(
+      params({ displayMetrics: ["consecutive-repeat"] }),
     );
   });
 
-  it("disables generation when no dimension is selected", () => {
+  it("disables generation when no strategy is selected", () => {
     render(
       <ParameterPanel
-        params={params({ dimensions: [] })}
+        params={params({ strategies: [] })}
         onChange={() => {}}
         onGenerate={() => {}}
         loading={false}
       />,
     );
 
-    expect(
-      screen.getByRole("button", { name: /重新生成/ }),
-    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: /重新生成/ })).toBeDisabled();
+    expect(screen.getByText("至少选择一个生成策略")).toBeInTheDocument();
   });
 });
 

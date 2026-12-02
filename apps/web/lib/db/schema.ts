@@ -1,4 +1,9 @@
-import type { CandidateMetrics, DimensionKey } from "@inchkit/core";
+import type {
+  CandidateMetrics,
+  ConstraintKey,
+  DisplayMetric,
+  GenerationStrategy,
+} from "@inchkit/core";
 import {
   integer,
   sqliteTable,
@@ -31,8 +36,14 @@ export const picksTable = sqliteTable(
     blue: text("blue").notNull(),
     strategy: text("strategy").notNull(),
     referenceRange: integer("reference_range").notNull(),
-    dimensions: text("dimensions", { mode: "json" })
-      .$type<DimensionKey[]>()
+    strategies: text("strategies", { mode: "json" })
+      .$type<GenerationStrategy[]>()
+      .notNull(),
+    constraints: text("constraints", { mode: "json" })
+      .$type<ConstraintKey[]>()
+      .notNull(),
+    displayMetrics: text("display_metrics", { mode: "json" })
+      .$type<DisplayMetric[]>()
       .notNull(),
     metrics: text("metrics", { mode: "json" })
       .$type<CandidateMetrics>()

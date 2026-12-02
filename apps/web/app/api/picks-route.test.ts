@@ -10,7 +10,9 @@ import {
 const params: GenerationParams = {
   range: 50,
   count: 5,
-  dimensions: ["sum"],
+  strategies: ["random"],
+  constraints: ["sum"],
+  displayMetrics: [],
 };
 
 function candidate(reds: string[], blue: string): Candidate {
@@ -98,7 +100,7 @@ describe("picks API", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           candidates: [candidate(["02", "14", "19", "21", "24", "27"], "10")],
-          params: { range: 10, count: 5, dimensions: ["sum"] },
+          params: { range: 10, count: 5, strategies: ["random"], constraints: ["sum"], displayMetrics: [] },
         }),
       }),
     );
