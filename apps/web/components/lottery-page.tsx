@@ -8,6 +8,7 @@ import { ChartPanel } from "./charts/chart-panel";
 import { ChartTabs } from "./chart-tabs";
 import { DrawList } from "./draw-list";
 import { LatestDraw } from "./latest-draw";
+import { LotteryTabs } from "./lottery-tabs";
 import { RangeSwitcher } from "./range-switcher";
 
 type LotteryPageProps = {
@@ -125,7 +126,7 @@ export function LotteryPage({
   const updatedAt = formatUpdatedAt(lastUpdated);
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col gap-3 px-4 py-5">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col gap-3 px-4 pt-5 pb-24">
       <header className="flex items-end justify-between gap-3 px-1">
         <div>
           <h1 className="text-lg font-extrabold tracking-tight text-[#0F172A]">
@@ -208,6 +209,8 @@ export function LotteryPage({
           {listError}
         </p>
       ) : null}
+
+      <LotteryTabs active="trend" />
     </main>
   );
 }

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Draw } from "@inchkit/core";
 import { Ball } from "./ball";
 import { DrawList } from "./draw-list";
+import { LotteryTabs } from "./lottery-tabs";
 import { RangeSwitcher } from "./range-switcher";
 
 const draw: Draw = {
@@ -40,6 +41,29 @@ describe("RangeSwitcher", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "全部" }));
     expect(onChange).toHaveBeenCalledWith("all");
+  });
+});
+
+describe("LotteryTabs", () => {
+  it("renders the three tabs and marks the active one", () => {
+    render(<LotteryTabs active="generate" />);
+
+    expect(screen.getByRole("link", { name: "走势" })).toHaveAttribute(
+      "href",
+      "/",
+    );
+    expect(screen.getByRole("link", { name: "生成" })).toHaveAttribute(
+      "href",
+      "/generate",
+    );
+    expect(screen.getByRole("link", { name: "我的" })).toHaveAttribute(
+      "href",
+      "/picks",
+    );
+    expect(screen.getByRole("link", { name: "生成" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 });
 
