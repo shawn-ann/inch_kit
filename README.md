@@ -6,10 +6,11 @@ InchKit 是一个个人工具箱。最终形态是一组可以独立使用的工
 
 ## 当前状态
 
-项目处于**规划阶段**，尚未开始编码。
+**Phase 1 已实现**（2026-12-02 验收）。
 
-- 已完成：产品方向、技术方案选型、仓库文档。
-- 下一步：细化 Phase 1 需求，产出实施计划，再开始搭建工程。
+- 已完成：双色球历史开奖同步、开奖列表、七类走势图、移动端页面、失败回退缓存。
+- 数据覆盖：官网接口当前返回 2013-01-01 起约 2096 期。
+- 下一步：Phase 2 号码生成。
 
 ## 产品形态
 
@@ -97,15 +98,19 @@ inch-kit/
 
 > 接口可用性与字段结构在实现前会先做一次验证，结果记录到设计文档。
 
-## 本地开发（待工程初始化后补充）
+## 本地开发
 
 ```bash
 pnpm install
-pnpm dev        # 启动 Web
-pnpm test       # 运行核心逻辑测试
+pnpm dev        # 启动 Web，默认 http://localhost:3000
+pnpm test       # 运行 core 与 web 测试
+pnpm typecheck
 pnpm lint
 pnpm build
 ```
+
+首次打开页面会从官网同步全量历史；后续打开只拉取最新数据。数据库默认位于
+`apps/web/data/inchkit.db`，可通过环境变量 `DATABASE_PATH` 覆盖。该文件不提交到版本库。
 
 ## 设计原则
 
@@ -126,5 +131,5 @@ pnpm build
 - [AGENTS.md](./AGENTS.md)：开发约定、目录职责与协作规则。
 - [docs/README.md](./docs/README.md)：全部需求与设计文档索引。
 - [彩票功能文档](./docs/features/lottery/README.md)：双色球各阶段需求。
-- [Phase 1 需求（已确认）](./docs/features/lottery/requirements/phase-1.md)：历史数据与走势展示。
-- [Phase 1 技术设计（已确认）](./docs/features/lottery/design.md)：数据源、架构、数据模型、统计口径与视觉规范。
+- [Phase 1 需求（已实现）](./docs/features/lottery/requirements/phase-1.md)：历史数据与走势展示。
+- [Phase 1 技术设计（已实现）](./docs/features/lottery/design.md)：数据源、架构、数据模型、统计口径与视觉规范。

@@ -6,7 +6,7 @@
 
 | 功能 | 当前阶段 | 文档 |
 | --- | --- | --- |
-| 双色球 | Phase 1（设计已确认） | [功能总览](./features/lottery/README.md) · [Phase 1 需求](./features/lottery/requirements/phase-1.md) · [技术设计](./features/lottery/design.md) |
+| 双色球 | Phase 1（已实现） | [功能总览](./features/lottery/README.md) · [Phase 1 需求](./features/lottery/requirements/phase-1.md) · [技术设计](./features/lottery/design.md) |
 
 ## 文档状态说明
 
