@@ -497,6 +497,7 @@ export function generateCandidates(
 | `reds` | TEXT (JSON) | 6 个红球 |
 | `blue` | TEXT | 蓝球 |
 | `strategy` | TEXT | 策略 key |
+| `target_issue` | TEXT | 目标期号，默认下一期；旧记录可为空 |
 | `reference_range` | INTEGER | 30/50/100 |
 | `strategies` | TEXT (JSON) | 本次生成策略 |
 | `constraints` | TEXT (JSON) | 约束条件 |
@@ -519,6 +520,7 @@ export type PickRecord = {
   reds: string[];
   blue: string;
   strategy: string;
+  targetIssue: string | null;
   referenceRange: number;
   strategies: GenerationStrategy[];
   constraints: ConstraintKey[];
@@ -540,11 +542,11 @@ export function deletePick(db: Db, id: number): boolean;
 ```text
 POST /api/generate
   body: { range, count, strategies, constraints, displayMetrics }
-  200:  { candidates, seed }
+  200:  { candidates, seed, targetIssue }
   422:  { error: "generation_impossible" | "invalid_params", message }
 
 POST /api/picks
-  body: { candidates, params }
+  body: { candidates, params, targetIssue }
   200:  { saved, duplicates }
   422:  { error: "invalid_candidate" | "invalid_params", message }
 
@@ -579,7 +581,7 @@ DELETE /api/picks?id=<id>
 - 展示指标：连号/重号只展示，不参与生成或过滤。
 - 底部补充：多个策略按顺序循环，多个约束同时生效。
 
-候选按策略顺序生成并循环。未勾选任何候选时，不显示底部确认栏，列表顶部提示“勾选后可保存”；勾选至少 1 组后才出现“已选 N 组 + 确定选择”操作栏。操作栏停靠在底部标签栏上方，与标签栏放在同一个固定底部容器中，整条宽度、无左右边距、无悬浮卡片圆角。保存后清空勾选，确认栏随之隐藏；使用底部悬浮的短宽度浅色 toast：成功绿色 ✓、重复琥珀色 !、失败红色 !，约 2.5 秒自动消失；避免与深色主按钮混淆，也避免顶部静态提示在滚动后不可见。
+候选按策略顺序生成并循环。未勾选任何候选时，不显示底部确认栏，列表顶部提示“勾选后可保存”；勾选至少 1 组后才出现“已选 N 组 + 确定选择”操作栏。操作栏停靠在底部标签栏上方，与标签栏放在同一个固定底部容器中，整条宽度、无左右边距、无悬浮卡片圆角，并显示“目标期号：YYYYNNN”。保存后清空勾选，确认栏随之隐藏；使用底部悬浮的短宽度浅色 toast：成功绿色 ✓、重复琥珀色 !、失败红色 !，约 2.5 秒自动消失；避免与深色主按钮混淆，也避免顶部静态提示在滚动后不可见。
 
 我的页展示策略、参考区间、说明、选中时间和“待开奖”状态；删除需二次确认。
 
@@ -621,3 +623,4 @@ DELETE /api/picks?id=<id>
 | 2026-12-02 | Phase 2 实现并通过验收，状态改为已实现 | InchKit |
 | 2026-12-02 | 将评估维度拆分为生成策略、约束条件、展示指标；更新类型、数据库、API 与页面设计 | InchKit |
 | 2026-12-02 | 完成策略/约束拆分修订，picks 表迁移与页面更新通过验收 | InchKit |
+| 2026-12-02 | 新增 target_issue 字段与下一期计算，确认栏和我的页展示目标期号 | InchKit |

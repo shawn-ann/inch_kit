@@ -82,6 +82,15 @@ export function createSavePicksHandler(db: Db) {
     const record = payload as Record<string, unknown>;
     const params = parseParams(record.params);
     const candidates = record.candidates;
+    const rawTargetIssue = record.targetIssue;
+
+    if (
+      rawTargetIssue !== null &&
+      rawTargetIssue !== undefined &&
+      (typeof rawTargetIssue !== "string" || !/^\d{7}$/.test(rawTargetIssue))
+    ) {
+      return errorResponse(422, "invalid_target_issue", "目标期号格式不正确");
+    }
 
     if (!params) {
       return errorResponse(422, "invalid_params", "生成参数格式不正确");
@@ -112,7 +121,14 @@ export function createSavePicksHandler(db: Db) {
       }
     }
 
-    return Response.json(savePicks(db, candidates, params));
+    return Response.json(
+      savePicks(
+        db,
+        candidates,
+        params,
+        typeof rawTargetIssue === "string" ? rawTargetIssue : null,
+      ),
+    );
   };
 }
 

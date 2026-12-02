@@ -35,6 +35,7 @@ export const picksTable = sqliteTable(
     reds: text("reds", { mode: "json" }).$type<string[]>().notNull(),
     blue: text("blue").notNull(),
     strategy: text("strategy").notNull(),
+    targetIssue: text("target_issue"),
     referenceRange: integer("reference_range").notNull(),
     strategies: text("strategies", { mode: "json" })
       .$type<GenerationStrategy[]>()

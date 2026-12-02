@@ -213,7 +213,11 @@ describe("GeneratePage", () => {
       "fetch",
       vi.fn(async () => ({
         ok: true,
-        json: async () => ({ candidates: [candidate], seed: 1 }),
+        json: async () => ({
+          candidates: [candidate],
+          seed: 1,
+          targetIssue: "2026139",
+        }),
       })),
     );
     render(<GeneratePage />);

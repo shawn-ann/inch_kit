@@ -6,6 +6,7 @@ import {
   generateCandidates,
 } from "@inchkit/core";
 import { createDb, type Db } from "../../lib/db/client";
+import { upsertDraws } from "../../lib/db/repository";
 import { createGenerateHandler } from "../../lib/api/generate-handler";
 
 const candidate: Candidate = {
@@ -57,7 +58,7 @@ describe("POST /api/generate", () => {
     const body = (await response.json()) as GenerationResult;
 
     expect(response.status).toBe(200);
-    expect(body).toEqual(result);
+    expect(body).toEqual({ ...result, targetIssue: null });
     expect(generate).toHaveBeenCalledWith([], {
       range: 50,
       count: 5,
@@ -65,6 +66,38 @@ describe("POST /api/generate", () => {
       constraints: ["sum"],
       displayMetrics: [],
     }, { seed: 123 });
+  });
+
+  it("returns the next issue based on the latest draw and draw cutoff", async () => {
+    upsertDraws(db, [
+      {
+        issue: "2026138",
+        drawDate: "2026-12-01",
+        reds: ["02", "14", "19", "21", "24", "27"],
+        blue: "10",
+      },
+    ]);
+    const result: GenerationResult = { candidates: [candidate], seed: 123 };
+    const generate = vi.fn(() => result) as unknown as typeof generateCandidates;
+    const handler = createGenerateHandler({
+      db,
+      generate,
+      nextSeed: () => 123,
+      now: () => new Date("2026-12-02T08:00:00+08:00"),
+    });
+
+    const response = await handler(
+      request({
+        range: 50,
+        count: 5,
+        strategies: ["random"],
+        constraints: ["sum"],
+        displayMetrics: [],
+      }),
+    );
+    const body = (await response.json()) as { targetIssue: string | null };
+
+    expect(body.targetIssue).toBe("2026139");
   });
 
   it("rejects empty strategies and invalid counts", async () => {

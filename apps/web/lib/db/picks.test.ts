@@ -49,6 +49,7 @@ describe("picks repository", () => {
         candidate(["01", "02", "03", "04", "05", "06"], "16"),
       ],
       params,
+      "2026139",
       1_000,
     );
 
@@ -61,6 +62,7 @@ describe("picks repository", () => {
     expect(items).toHaveLength(2);
     expect(high?.strategies).toEqual(["random"]);
     expect(high?.constraints).toEqual(["sum"]);
+    expect(high?.targetIssue).toBe("2026139");
     expect(high?.metrics).toEqual({ sum: 107 });
     expect(high?.status).toBe("pending");
   });
@@ -68,8 +70,8 @@ describe("picks repository", () => {
   it("skips duplicate reds and blue", () => {
     const numbers = candidate(["02", "14", "19", "21", "24", "27"], "10");
 
-    savePicks(db, [numbers], params, 1_000);
-    const second = savePicks(db, [numbers], params, 2_000);
+    savePicks(db, [numbers], params, "2026139", 1_000);
+    const second = savePicks(db, [numbers], params, "2026139", 2_000);
 
     expect(second).toEqual({ saved: [], duplicates: 1 });
     expect(listPicks(db)).toHaveLength(1);
@@ -78,8 +80,8 @@ describe("picks repository", () => {
   it("allows the same reds with a different blue", () => {
     const reds = ["02", "14", "19", "21", "24", "27"];
 
-    savePicks(db, [candidate(reds, "10")], params, 1_000);
-    const second = savePicks(db, [candidate(reds, "11")], params, 2_000);
+    savePicks(db, [candidate(reds, "10")], params, "2026139", 1_000);
+    const second = savePicks(db, [candidate(reds, "11")], params, "2026139", 2_000);
 
     expect(second.duplicates).toBe(0);
     expect(second.saved).toHaveLength(1);
@@ -91,12 +93,14 @@ describe("picks repository", () => {
       db,
       [candidate(["01", "02", "03", "04", "05", "06"], "01")],
       params,
+      "2026139",
       1_000,
     );
     savePicks(
       db,
       [candidate(["07", "08", "09", "10", "11", "12"], "02")],
       params,
+      "2026139",
       2_000,
     );
 
@@ -143,6 +147,7 @@ describe("picks repository", () => {
     ]);
     expect(items[0]?.constraints).toEqual(["sum"]);
     expect(items[0]?.displayMetrics).toEqual(["consecutive-repeat"]);
+    expect(items[0]?.targetIssue).toBeNull();
 
     const columns = (
       migrated as unknown as {
@@ -151,6 +156,7 @@ describe("picks repository", () => {
     ).$client.prepare("PRAGMA table_info(picks)").all() as { name: string }[];
     expect(columns.map((column) => column.name)).not.toContain("dimensions");
     expect(columns.map((column) => column.name)).toContain("strategies");
+    expect(columns.map((column) => column.name)).toContain("target_issue");
 
     (migrated as unknown as { $client: { close: () => void } }).$client.close();
     fs.rmSync(directory, { recursive: true, force: true });
@@ -161,6 +167,7 @@ describe("picks repository", () => {
       db,
       [candidate(["01", "02", "03", "04", "05", "06"], "01")],
       params,
+      "2026139",
       1_000,
     );
     const id = saved.saved[0]!.id;

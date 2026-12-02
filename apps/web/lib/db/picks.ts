@@ -15,6 +15,7 @@ export type PickRecord = {
   reds: string[];
   blue: string;
   strategy: string;
+  targetIssue: string | null;
   referenceRange: number;
   strategies: GenerationStrategy[];
   constraints: ConstraintKey[];
@@ -32,6 +33,7 @@ function toRecord(row: typeof picksTable.$inferSelect): PickRecord {
     reds: row.reds,
     blue: row.blue,
     strategy: row.strategy,
+    targetIssue: row.targetIssue,
     referenceRange: row.referenceRange,
     strategies: row.strategies,
     constraints: row.constraints,
@@ -48,6 +50,7 @@ export function savePicks(
   db: Db,
   candidates: Candidate[],
   params: GenerationParams,
+  targetIssue: string | null,
   now = Date.now(),
 ): { saved: PickRecord[]; duplicates: number } {
   const saved: PickRecord[] = [];
@@ -76,6 +79,7 @@ export function savePicks(
         reds: candidate.reds,
         blue: candidate.blue,
         strategy: candidate.strategy,
+        targetIssue,
         referenceRange: params.range,
         strategies: params.strategies,
         constraints: params.constraints,

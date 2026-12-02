@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS picks (
   reds TEXT NOT NULL,
   blue TEXT NOT NULL,
   strategy TEXT NOT NULL,
+  target_issue TEXT,
   reference_range INTEGER NOT NULL,
   strategies TEXT NOT NULL,
   constraints TEXT NOT NULL,
@@ -52,6 +53,10 @@ function migrateLegacyPicks(sqlite: Database.Database): void {
     .prepare("PRAGMA table_info(picks)")
     .all() as PicksColumn[];
   const names = new Set(columns.map((column) => column.name));
+
+  if (!names.has("target_issue")) {
+    sqlite.exec("ALTER TABLE picks ADD COLUMN target_issue TEXT");
+  }
 
   if (!names.has("dimensions")) {
     return;

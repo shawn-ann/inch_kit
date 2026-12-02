@@ -30,7 +30,7 @@ function saveRequest(candidates: Candidate[]): Request {
   return new Request("http://localhost/api/picks", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ candidates, params }),
+    body: JSON.stringify({ candidates, params, targetIssue: "2026139" }),
   });
 }
 
@@ -63,6 +63,9 @@ describe("picks API", () => {
     expect(response.status).toBe(200);
     expect(body.saved).toHaveLength(2);
     expect(body.duplicates).toBe(0);
+    expect((body.saved[0] as { targetIssue?: string }).targetIssue).toBe(
+      "2026139",
+    );
 
     const listed = (await (await list()).json()) as { items: unknown[] };
     expect(listed.items).toHaveLength(2);
@@ -101,6 +104,7 @@ describe("picks API", () => {
         body: JSON.stringify({
           candidates: [candidate(["02", "14", "19", "21", "24", "27"], "10")],
           params: { range: 10, count: 5, strategies: ["random"], constraints: ["sum"], displayMetrics: [] },
+          targetIssue: "2026139",
         }),
       }),
     );

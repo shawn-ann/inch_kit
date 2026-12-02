@@ -18,11 +18,16 @@ type SaveResult = {
   duplicates: number;
 };
 
+type GenerateResponse = GenerationResult & {
+  targetIssue: string | null;
+};
+
 export function GeneratePage() {
   const [params, setParams] = useState<GenerationParams>(
     DEFAULT_GENERATION_PARAMS,
   );
   const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [targetIssue, setTargetIssue] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -53,11 +58,12 @@ export function GeneratePage() {
         body: JSON.stringify(params),
       });
       const payload = (await response.json()) as
-        | GenerationResult
+        | GenerateResponse
         | { message?: string };
 
       if (!response.ok) {
         setCandidates([]);
+        setTargetIssue(null);
         setSelected(new Set());
         setParamsExpanded(true);
         showToast(
@@ -69,11 +75,13 @@ export function GeneratePage() {
         return;
       }
 
-      setCandidates((payload as GenerationResult).candidates);
+      setCandidates((payload as GenerateResponse).candidates);
+      setTargetIssue((payload as GenerateResponse).targetIssue ?? null);
       setSelected(new Set());
       setParamsExpanded(false);
     } catch {
       setParamsExpanded(true);
+      setTargetIssue(null);
       showToast("网络异常，未能生成候选", "error");
     } finally {
       setLoading(false);
@@ -105,7 +113,7 @@ export function GeneratePage() {
       const response = await fetch("/api/picks", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ candidates: chosen, params }),
+        body: JSON.stringify({ candidates: chosen, params, targetIssue }),
       });
       const payload = (await response.json()) as
         | SaveResult
@@ -196,6 +204,7 @@ export function GeneratePage() {
         action={
           <SelectionBar
             count={selected.size}
+            targetIssue={targetIssue}
             onSave={handleSave}
             saving={saving}
           />

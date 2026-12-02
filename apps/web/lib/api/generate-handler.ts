@@ -3,6 +3,7 @@ import {
   GenerationImpossibleError,
   GenerationValidationError,
   generateCandidates,
+  getNextIssue,
   validateGenerationParams,
   type ConstraintKey,
   type DisplayMetric,
@@ -17,6 +18,7 @@ type GenerateHandlerOptions = {
   db: Db;
   generate?: typeof generateCandidates;
   nextSeed?: () => number;
+  now?: () => Date;
 };
 
 function errorResponse(status: number, error: string, message: string) {
@@ -61,6 +63,7 @@ export function createGenerateHandler({
   db,
   generate = generateCandidates,
   nextSeed = () => randomInt(0, 0x100000000),
+  now = () => new Date(),
 }: GenerateHandlerOptions) {
   return async (request: Request): Promise<Response> => {
     let payload: unknown;
@@ -86,9 +89,14 @@ export function createGenerateHandler({
     }
 
     try {
-      return Response.json(
-        generate(getAllDrawsAsc(db), params, { seed: nextSeed() }),
-      );
+      const draws = getAllDrawsAsc(db);
+      const latestIssue = draws.at(-1)?.issue;
+      const targetIssue = latestIssue ? getNextIssue(latestIssue, now()) : null;
+
+      return Response.json({
+        ...generate(draws, params, { seed: nextSeed() }),
+        targetIssue,
+      });
     } catch (error) {
       if (error instanceof GenerationImpossibleError) {
         return errorResponse(422, "generation_impossible", error.message);

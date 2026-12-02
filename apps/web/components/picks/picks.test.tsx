@@ -16,6 +16,7 @@ const pick: PickRecord = {
   reds: ["02", "14", "19", "21", "24", "27"],
   blue: "10",
   strategy: "balanced",
+  targetIssue: "2026139",
   referenceRange: 50,
   strategies: ["hot", "cold", "omission", "balanced", "random"],
   constraints: ["sum"],
@@ -35,7 +36,8 @@ describe("PickCard", () => {
     expect(screen.getByText("10")).toBeInTheDocument();
     expect(screen.getByText("均衡型")).toBeInTheDocument();
     expect(screen.getAllByText(/近 50 期/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/2026/)).toBeInTheDocument();
+    expect(screen.getByText("目标期号 2026139")).toBeInTheDocument();
+    expect(screen.getByText(/2026\/12\/02/)).toBeInTheDocument();
     expect(screen.getByText("待开奖")).toBeInTheDocument();
   });
 

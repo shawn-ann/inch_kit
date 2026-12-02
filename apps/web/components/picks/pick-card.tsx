@@ -52,6 +52,10 @@ export function PickCard({
         </span>
       </div>
 
+      <p className="mb-2 text-[10px] text-[#94A3B8]">
+        {pick.targetIssue ? `目标期号 ${pick.targetIssue}` : "目标期号未指定"}
+      </p>
+
       <DrawBalls reds={pick.reds} blue={pick.blue} />
 
       <p className="mt-3 text-[11px] leading-relaxed text-[#64748B]">
