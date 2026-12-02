@@ -395,8 +395,10 @@ export type CandidateStrategy =
   | "balanced"
   | "random";
 
+export type GenerationRange = 30 | 50 | 100;
+
 export type GenerationParams = {
-  range: StatsRange;
+  range: GenerationRange;
   count: 3 | 5 | 10;
   dimensions: DimensionKey[];
 };
