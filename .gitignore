@@ -1,0 +1,16 @@
+node_modules/
+.next/
+dist/
+out/
+.turbo/
+coverage/
+apps/web/data/
+.worktrees/
+.superpowers/
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+
+.playwright-mcp/
