@@ -176,12 +176,6 @@ export function GeneratePage() {
         </div>
       )}
 
-      <SelectionBar
-        count={selected.size}
-        onSave={handleSave}
-        saving={saving}
-      />
-
       {toast ? (
         <Toast
           key={toast.id}
@@ -191,7 +185,16 @@ export function GeneratePage() {
         />
       ) : null}
 
-      <LotteryTabs active="generate" />
+      <LotteryTabs
+        active="generate"
+        action={
+          <SelectionBar
+            count={selected.size}
+            onSave={handleSave}
+            saving={saving}
+          />
+        }
+      />
     </main>
   );
 }

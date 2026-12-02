@@ -65,6 +65,14 @@ describe("LotteryTabs", () => {
       "page",
     );
   });
+
+  it("renders an action above the tabs", () => {
+    render(
+      <LotteryTabs active="generate" action={<span>已选 2 组</span>} />,
+    );
+
+    expect(screen.getByText("已选 2 组")).toBeInTheDocument();
+  });
 });
 
 describe("DrawList", () => {
