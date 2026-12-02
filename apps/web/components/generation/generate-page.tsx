@@ -28,11 +28,14 @@ export function GeneratePage() {
   const [toast, setToast] = useState<{
     id: number;
     message: string;
-    tone: "success" | "error";
+    tone: "success" | "warning" | "error";
   } | null>(null);
   const toastId = useRef(0);
 
-  function showToast(message: string, tone: "success" | "error") {
+  function showToast(
+    message: string,
+    tone: "success" | "warning" | "error",
+  ) {
     toastId.current += 1;
     setToast({ id: toastId.current, message, tone });
   }
@@ -115,11 +118,11 @@ export function GeneratePage() {
 
       const result = payload as SaveResult;
       if (result.saved.length === 0 && result.duplicates > 0) {
-        showToast("该号码已保存", "success");
+        showToast("该号码已保存", "warning");
       } else if (result.duplicates > 0) {
         showToast(
           `已保存 ${result.saved.length} 注，${result.duplicates} 注已存在`,
-          "success",
+          "warning",
         );
       } else {
         showToast(`已保存 ${result.saved.length} 注`, "success");
