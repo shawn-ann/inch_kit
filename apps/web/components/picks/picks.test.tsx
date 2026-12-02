@@ -21,7 +21,7 @@ const pick: PickRecord = {
   constraints: ["sum"],
   displayMetrics: [],
   metrics: { sum: 107 },
-  explanation: "策略：均衡型 · 近 50 期 · 和值：107",
+  explanation: "参考近 50 期 · 和值：107",
   status: "pending",
   selectedAt: Date.UTC(2026, 11, 2, 10, 0),
   createdAt: Date.UTC(2026, 11, 2, 10, 0),

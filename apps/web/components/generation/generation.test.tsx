@@ -21,7 +21,7 @@ const candidate: Candidate = {
   strategy: "balanced",
   strategyLabel: "均衡型",
   metrics: { sum: 107 },
-  explanation: "策略：均衡型 · 近 50 期 · 和值：107",
+  explanation: "参考近 50 期 · 和值：107",
 };
 
 function params(overrides: Partial<GenerationParams> = {}): GenerationParams {

@@ -188,6 +188,7 @@ describe("candidate explanations", () => {
     const [hot, omission, random] = result.candidates;
 
     expect(hot?.strategy).toBe("hot");
+    expect(hot?.explanation).not.toContain("策略：");
     expect(hot?.explanation).toContain("热号：");
     expect(hot?.explanation).toContain("冷号：");
     expect(hot?.explanation).not.toContain("遗漏：");

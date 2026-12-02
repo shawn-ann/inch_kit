@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   DEFAULT_GENERATION_PARAMS,
   type Candidate,
@@ -8,6 +8,7 @@ import {
   type GenerationResult,
 } from "@inchkit/core";
 import { LotteryTabs } from "../lottery-tabs";
+import { Toast } from "../toast";
 import { CandidateCard } from "./candidate-card";
 import { ParameterPanel } from "./parameter-panel";
 
@@ -24,13 +25,21 @@ export function GeneratePage() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    id: number;
+    message: string;
+    tone: "success" | "error";
+  } | null>(null);
+  const toastId = useRef(0);
+
+  function showToast(message: string, tone: "success" | "error") {
+    toastId.current += 1;
+    setToast({ id: toastId.current, message, tone });
+  }
 
   async function handleGenerate() {
     setLoading(true);
-    setError(null);
-    setNotice(null);
+    setToast(null);
 
     try {
       const response = await fetch("/api/generate", {
@@ -45,10 +54,11 @@ export function GeneratePage() {
       if (!response.ok) {
         setCandidates([]);
         setSelected(new Set());
-        setError(
+        showToast(
           "message" in payload && payload.message
             ? payload.message
             : "生成失败，请调整规则后重试",
+          "error",
         );
         return;
       }
@@ -56,7 +66,7 @@ export function GeneratePage() {
       setCandidates((payload as GenerationResult).candidates);
       setSelected(new Set());
     } catch {
-      setError("网络异常，未能生成候选");
+      showToast("网络异常，未能生成候选", "error");
     } finally {
       setLoading(false);
     }
@@ -81,8 +91,7 @@ export function GeneratePage() {
     }
 
     setSaving(true);
-    setError(null);
-    setNotice(null);
+    setToast(null);
 
     try {
       const response = await fetch("/api/picks", {
@@ -95,27 +104,29 @@ export function GeneratePage() {
         | { message?: string };
 
       if (!response.ok) {
-        setError(
+        showToast(
           "message" in payload && payload.message
             ? payload.message
             : "保存失败，请稍后重试",
+          "error",
         );
         return;
       }
 
       const result = payload as SaveResult;
       if (result.saved.length === 0 && result.duplicates > 0) {
-        setNotice("该号码已保存");
+        showToast("该号码已保存", "success");
       } else if (result.duplicates > 0) {
-        setNotice(
+        showToast(
           `已保存 ${result.saved.length} 注，${result.duplicates} 注已存在`,
+          "success",
         );
       } else {
-        setNotice(`已保存 ${result.saved.length} 注`);
+        showToast(`已保存 ${result.saved.length} 注`, "success");
       }
       setSelected(new Set());
     } catch {
-      setError("网络异常，未能保存号码");
+      showToast("网络异常，未能保存号码", "error");
     } finally {
       setSaving(false);
     }
@@ -136,24 +147,6 @@ export function GeneratePage() {
         onGenerate={handleGenerate}
         loading={loading}
       />
-
-      {notice ? (
-        <p
-          role="status"
-          className="rounded-xl bg-[#ECFDF5] px-3 py-2 text-[11px] text-[#047857]"
-        >
-          {notice}
-        </p>
-      ) : null}
-
-      {error ? (
-        <p
-          role="alert"
-          className="rounded-xl bg-[#FEF2F2] px-3 py-2 text-[11px] text-[#B91C1C]"
-        >
-          {error}
-        </p>
-      ) : null}
 
       {candidates.length === 0 ? (
         <section className="rounded-[18px] bg-white p-6 text-center shadow-[0_6px_18px_rgba(15,23,42,0.05)]">
@@ -194,6 +187,15 @@ export function GeneratePage() {
             </button>
           </div>
         </div>
+      ) : null}
+
+      {toast ? (
+        <Toast
+          key={toast.id}
+          message={toast.message}
+          tone={toast.tone}
+          onClose={() => setToast(null)}
+        />
       ) : null}
 
       <LotteryTabs active="generate" />

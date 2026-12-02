@@ -1,6 +1,5 @@
 import type { Draw, NumberCount, Omission } from "../types";
 import {
-  STRATEGY_LABELS,
   type Candidate,
   type CandidateMetrics,
   type GenerationParams,
@@ -35,10 +34,7 @@ export function buildExplanation(
   params: GenerationParams,
   draws: Draw[],
 ): string {
-  const parts = [
-    `策略：${STRATEGY_LABELS[candidate.strategy]}`,
-    `参考近 ${draws.length} 期`,
-  ];
+  const parts = [`参考近 ${draws.length} 期`];
 
   if (usesHotCold(candidate.strategy)) {
     const redEntries = candidate.reds
