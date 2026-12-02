@@ -1,7 +1,7 @@
 # 双色球技术设计（Phase 1 / Phase 2）
 
 - **日期**：2026-12-02
-- **状态**：Phase 1 已实现；Phase 2 已确认
+- **状态**：Phase 1、Phase 2 均已实现
 - **对应需求**：[Phase 1 需求](./requirements/phase-1.md)（已确认）、[Phase 2 需求](./requirements/phase-2.md)（已确认）
 
 > 本文档回答“怎么做”。需求未确认前不进入实现；本文档确认后才产出实施计划并编码。
@@ -344,8 +344,8 @@ inch-kit/
 # Phase 2 技术设计：号码生成与选号
 
 - **日期**：2026-12-02
-- **状态**：已确认
-- **对应需求**：[Phase 2 需求](./requirements/phase-2.md)（已确认）
+- **状态**：已实现
+- **对应需求**：[Phase 2 需求](./requirements/phase-2.md)（已实现）
 
 ## P2-1. 设计目标
 
@@ -639,3 +639,4 @@ DELETE /api/picks?id=<id>
 | --- | --- | --- |
 | 2026-12-02 | 创建 Phase 2 技术设计草稿 | InchKit |
 | 2026-12-02 | 确认均衡权重、重试上限与说明快照，Phase 2 设计状态改为已确认 | InchKit |
+| 2026-12-02 | Phase 2 实现并通过验收，状态改为已实现 | InchKit |
