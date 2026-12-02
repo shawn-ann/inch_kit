@@ -23,7 +23,7 @@ export const syncState = sqliteTable("sync_state", {
   totalDraws: integer("total_draws").notNull().default(0),
 });
 
-export const picks = sqliteTable(
+export const picksTable = sqliteTable(
   "picks",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),

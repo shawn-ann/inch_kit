@@ -6,7 +6,7 @@ import type {
 } from "@inchkit/core";
 import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "./client";
-import { picks as picksTable } from "./schema";
+import { picksTable } from "./schema";
 
 export type PickRecord = {
   id: number;
