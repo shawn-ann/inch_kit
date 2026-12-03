@@ -1,6 +1,6 @@
 # 部署说明
 
-InchKit 采用**单实例 Next.js + SQLite**，适合与现有服务一起运行在同一台服务器的 Docker Compose 中。本文档以“复用现有 Compose、宿主机端口 3010、Caddy 反代”为目标。
+InchKit 使用**独立 Docker Compose 服务**，不混入现有 echo 的 Compose 项目。服务监听宿主机 `127.0.0.1:3010`，通过 Nginx 暴露 `inchkit.hootooa.com`。
 
 ## 1. 资源判断
 
@@ -13,9 +13,9 @@ InchKit 采用**单实例 Next.js + SQLite**，适合与现有服务一起运行
 
 InchKit 运行时预计占用 150–250 MiB，限制 512 MiB 足够。真正的风险是 `next build` 的构建峰值，可能达到 700 MiB–1.5 GiB。
 
-因此构建策略按优先级：
+构建策略按优先级：
 
-1. **推荐：本地/CI 构建镜像，服务器只拉取/加载镜像运行**，不占服务器构建内存。
+1. **推荐：本地/CI 构建镜像，服务器只加载镜像运行**，不占服务器构建内存。
 2. 备选：在服务器构建，依赖 4 GiB swap；构建时不要同时跑其他重任务。
 
 ## 2. 目录与端口约定
@@ -25,10 +25,10 @@ InchKit 运行时预计占用 150–250 MiB，限制 512 MiB 足够。真正的�
 /root/inchkit-data/      # SQLite 持久化目录
 容器内部端口              # 3000
 宿主机映射端口            # 127.0.0.1:3010 -> 3000
-公网入口                  # 由现有 Caddy 提供，建议新域名或子域名
+公网入口                  # Nginx -> inchkit.hootooa.com
 ```
 
-只把 3010 绑定到 `127.0.0.1`，公网通过 Caddy 访问；不要把 3010 直接暴露到公网。
+只把 3010 绑定到 `127.0.0.1`，公网通过 Nginx 访问；不要把 3010 直接暴露到公网。
 
 ## 3. 首次准备
 
@@ -38,173 +38,190 @@ git clone https://github.com/shawn-ann/inch_kit.git inch-kit
 cd inch-kit
 git checkout master
 mkdir -p /root/inchkit-data
+cp deploy/.env.example .env
 ```
 
-## 4. Compose 服务
-
-把下面服务加入现有 `/root/echo/deploy/docker-compose.prod.yml` 的 `services` 下。这样 InchKit 与 Caddy 在同一个 Compose 网络里，Caddy 可以直接访问 `inchkit:3000`。
-
-```yaml
-  inchkit:
-    build:
-      context: /root/inch-kit
-      dockerfile: Dockerfile
-    container_name: inchkit
-    restart: unless-stopped
-    environment:
-      NODE_ENV: production
-      PORT: "3000"
-      HOSTNAME: 0.0.0.0
-      DATABASE_PATH: /app/data/inchkit.db
-      NODE_OPTIONS: --max-old-space-size=384
-    ports:
-      - "127.0.0.1:3010:3000"
-    volumes:
-      - /root/inchkit-data:/app/data
-    mem_limit: 512m
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "node",
-          "-e",
-          "fetch('http://127.0.0.1:3000/').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
-        ]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-```
-
-如果现有 Compose 定义了自定义网络，把 `inchkit` 加入与 `proxy` 相同的网络；默认网络下无需额外配置。
-
-检查端口是否被占用：
+`.env`：
 
 ```bash
-ss -ltnp | grep ':3010'
+INCHKIT_DATA_DIR=/root/inchkit-data
 ```
 
-有输出说明端口已被占用，需要更换宿主机端口。
-
-## 5. 构建与启动
-
-### 方式 A：服务器构建（简单）
+## 4. 启动独立 Compose
 
 ```bash
-cd /root/echo/deploy
-docker compose -f docker-compose.prod.yml -f docker-compose.build.yml build inchkit
-docker compose -f docker-compose.prod.yml -f docker-compose.build.yml up -d inchkit
+cd /root/inch-kit
+docker compose build
+docker compose up -d
 ```
 
-构建阶段已设置 `NODE_OPTIONS=--max-old-space-size=768`，并可使用服务器 swap。首次构建会比较慢（本地实测约 2–3 分钟，取决于网络和缓存）。
+检查：
 
-### 方式 B：本地/CI 构建后传到服务器（推荐）
+```bash
+curl -I http://127.0.0.1:3010/
+docker compose logs --tail 50 inchkit
+```
 
-本地构建：
+数据文件位于 `/root/inchkit-data/inchkit.db`。重建容器、更新代码都不会影响它。
+
+### 不在服务器构建
+
+本地或 CI：
 
 ```bash
 cd inch-kit
-# 如果服务器是 x86_64，而本机是 Apple Silicon，需要指定平台：
+# 如果服务器是 x86_64，而本机是 Apple Silicon：
 docker build --platform linux/amd64 -t inchkit:local .
 docker save inchkit:local | gzip > inchkit-image.tar.gz
 scp inchkit-image.tar.gz root@服务器:/root/
 ```
 
-服务器加载：
+服务器：
 
 ```bash
 gunzip -c /root/inchkit-image.tar.gz | docker load
+cd /root/inch-kit
+SKIP_BUILD=1 ./deploy/deploy.sh
 ```
 
-然后把 Compose 中的 `build:` 改成：
+## 5. Nginx 与域名
 
-```yaml
-    image: inchkit:local
+### 5.1 DNS
+
+先在 DNS 服务商添加：
+
+```text
+inchkit.hootooa.com  A  服务器公网 IP
 ```
 
-再启动：
+确认解析：
 
 ```bash
-cd /root/echo/deploy
-docker compose -f docker-compose.prod.yml up -d inchkit
+dig +short inchkit.hootooa.com
 ```
 
-## 6. Caddy 反向代理
+### 5.2 安装 Nginx
 
-假设 InchKit 使用 `inchkit.example.com`，在现有 Caddyfile 中增加：
+```bash
+# Debian / Ubuntu
+apt-get update
+apt-get install -y nginx certbot python3-certbot-nginx
+systemctl enable --now nginx
+```
+
+### 5.3 站点配置
+
+把 `deploy/nginx/inchkit.hootooa.com.conf` 复制到：
+
+```bash
+cp /root/inch-kit/deploy/nginx/inchkit.hootooa.com.conf \
+   /etc/nginx/sites-available/inchkit.hootooa.com.conf
+ln -sf /etc/nginx/sites-available/inchkit.hootooa.com.conf \
+   /etc/nginx/sites-enabled/inchkit.hootooa.com.conf
+```
+
+检查并重载：
+
+```bash
+nginx -t
+systemctl reload nginx
+```
+
+### 5.4 HTTPS 证书
+
+首次申请：
+
+```bash
+certbot --nginx -d inchkit.hootooa.com
+```
+
+按提示选择自动跳转 HTTPS。证书会写入：
+
+```text
+/etc/letsencrypt/live/inchkit.hootooa.com/fullchain.pem
+/etc/letsencrypt/live/inchkit.hootooa.com/privkey.pem
+```
+
+如果先使用 HTTP 验证域名，可以暂时注释掉 443 的 server 块，申请证书后再启用。
+
+## 6. 重要：80/443 端口冲突
+
+当前服务器上的 Caddy 容器已经占用了 `0.0.0.0:80` 和 `0.0.0.0:443`：
+
+```text
+deploy-proxy-1  caddy:2-alpine  0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp
+```
+
+因此 **Nginx 不能直接监听 80/443**，需要先决定边界代理方案：
+
+### 方案 A：Nginx 接管 80/443（迁移 Caddy）
+
+停止 Caddy，把现有 echo 站点的反向代理规则迁移到 Nginx，然后启用 InchKit 的 Nginx 配置。
+
+影响：会同时影响现有 echo 服务，需要一次性迁移，风险较高。
+
+### 方案 B：保留 Caddy 作为统一入口（推荐，若不想迁移）
+
+不启用 Nginx，直接在 Caddy 配置中增加：
 
 ```caddyfile
-inchkit.example.com {
+inchkit.hootooa.com {
     encode gzip
     reverse_proxy inchkit:3000
 }
 ```
 
-然后重载 Caddy：
+但 InchKit 是独立 Compose，Caddy 需要能访问 InchKit 容器网络，或者把 InchKit 端口改为 Caddy 可达的地址。需要按现有网络结构调整。
 
-```bash
-cd /root/echo/deploy
-docker compose exec proxy caddy reload --config /etc/caddy/Caddyfile
-```
+### 方案 C：Nginx 在非 80/443 端口，Caddy 转发到 Nginx
 
-实际配置路径以现有 Caddy 容器挂载为准；如果 Caddy 使用其他配置文件，替换路径即可。
+例如 Nginx 监听 `127.0.0.1:8080`，Caddy 再把域名转发给 Nginx。可用，但多一层代理，不推荐。
 
-## 7. 数据与备份
+**在确认方案前，请不要直接启动 Nginx 的 80/443 站点，否则会与 Caddy 冲突。**
 
-SQLite 文件：
-
-```text
-/root/inchkit-data/inchkit.db
-```
-
-这是唯一需要持久化的数据。升级代码、重建容器都不会影响它。
-
-低流量时备份：
-
-```bash
-mkdir -p /root/inchkit-backup
-cp /root/inchkit-data/inchkit.db /root/inchkit-backup/inchkit-$(date +%F).db
-```
-
-更稳妥的 SQLite 备份方式：
-
-```bash
-sqlite3 /root/inchkit-data/inchkit.db ".backup '/root/inchkit-backup/inchkit-$(date +%F).db'"
-```
-
-需要服务器安装 `sqlite3`；没有安装时可以在低流量时直接复制文件。
-
-## 8. 更新与回滚
-
-更新：
+## 7. 更新与回滚
 
 ```bash
 cd /root/inch-kit
-git pull --ff-only origin master
-cd /root/echo/deploy
-docker compose -f docker-compose.prod.yml -f docker-compose.build.yml build inchkit
-docker compose -f docker-compose.prod.yml -f docker-compose.build.yml up -d inchkit
+./deploy/deploy.sh
 ```
 
-回滚镜像：
+脚本会执行：
+
+1. `git pull --ff-only origin master`
+2. `docker compose build`（可用 `SKIP_BUILD=1` 跳过）
+3. `docker compose up -d`
+4. 检查 `http://127.0.0.1:3010/`
+
+回滚：
 
 ```bash
 docker tag inchkit:local inchkit:previous
-docker tag inchkit:new inchkit:local
-docker compose -f docker-compose.prod.yml up -d inchkit
+# 加载旧镜像后
+docker compose up -d
 ```
+
+## 8. 数据备份
+
+```bash
+mkdir -p /root/inchkit-backup
+sqlite3 /root/inchkit-data/inchkit.db \
+  ".backup '/root/inchkit-backup/inchkit-$(date +%F).db'"
+```
+
+没有安装 `sqlite3` 时，在低流量时直接复制数据库文件。
 
 ## 9. 注意事项
 
-- **只能运行一个实例**：SQLite 不适合多进程/多副本并发写。不要给这个服务开 `deploy.replicas` 或 PM2 cluster。
+- **只能运行一个实例**：SQLite 不适合多进程/多副本并发写。
 - 首次访问会从官网同步约 2096 期数据，之后按冷却策略增量更新。
 - 容器内不要以 `pnpm dev` 启动，生产统一用 `next start`。
-- 如果构建时出现 OOM，优先改用“本地/CI 构建后 `docker load`”的方式；运行时如果 512m 限制导致 OOM，可提高到 640m，同时把 `NODE_OPTIONS` 调整为 `--max-old-space-size=448`。
-- `better-sqlite3` 是原生模块，构建阶段使用 `node:24-bookworm`（自带 `python3`、`make`、`g++`、`git`），运行阶段使用 slim 镜像，不需要编译器。
-- 已在本地验证 `docker build`、容器启动、`3010` 访问首页/生成页/我的页均返回 200，SQLite 文件正常创建。
-- 3010 只绑定 `127.0.0.1`，公网访问由 Caddy 负责；如需直接访问，再单独调整防火墙和绑定地址。
+- `better-sqlite3` 是原生模块，构建阶段使用 `node:24-bookworm`（自带编译工具），运行阶段使用 slim 镜像。
+- 已在本地验证镜像构建、容器启动、`3010` 访问首页/生成页/我的页均返回 200，SQLite 文件正常创建。
+- 如果构建时出现 OOM，优先改用“本地/CI 构建后 `docker load`”的方式。
 
 ## 10. 待确认
 
-- 现有 Compose 的实际网络名和 Caddyfile 路径；
-- InchKit 使用的域名或子域名；
-- 是否接受首次在服务器构建，还是采用“本地构建 + 服务器 load 镜像”。
+- 是否停止/迁移 Caddy，让 Nginx 接管 80/443；
+- 或者保留 Caddy，改为 Caddy 反向代理 InchKit；
+- 服务器 CPU 架构（`uname -m`），用于本地构建镜像时选择 `--platform`。
