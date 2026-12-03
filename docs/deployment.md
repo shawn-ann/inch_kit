@@ -1,6 +1,15 @@
-# 部署说明
+# 部署说明（方案 A：Nginx 容器统一入口）
 
-InchKit 使用**独立 Docker Compose 服务**，不混入现有 echo 的 Compose 项目。服务监听宿主机 `127.0.0.1:3010`，通过 Nginx 暴露 `inchkit.hootooa.com`。
+InchKit 使用**独立 Docker Compose**，不混入 echo 的 compose 项目。最外层由 **Nginx 容器**统一接管 80/443，替换现有 Caddy；echo 的 web/api/db 应用服务不需要改。
+
+```text
+公网 80/443
+  └─ deploy-nginx（Nginx 容器，加入 deploy_default 网络）
+       ├─ echo 域名        -> web:80 / api:8000
+       └─ inchkit.hootooa.com -> inchkit:3000
+```
+
+InchKit 容器仍映射 `127.0.0.1:3010:3000` 用于本机调试，Nginx 通过 Docker 网络访问 `inchkit:3000`。
 
 ## 1. 资源判断
 
@@ -18,180 +27,235 @@ InchKit 运行时预计占用 150–250 MiB，限制 512 MiB 足够。真正的�
 1. **推荐：本地/CI 构建镜像，服务器只加载镜像运行**，不占服务器构建内存。
 2. 备选：在服务器构建，依赖 4 GiB swap；构建时不要同时跑其他重任务。
 
-## 2. 目录与端口约定
+## 2. 目录
 
 ```text
-/root/inch-kit/          # git clone 的代码
-/root/inchkit-data/      # SQLite 持久化目录
-容器内部端口              # 3000
-宿主机映射端口            # 127.0.0.1:3010 -> 3000
-公网入口                  # Nginx -> inchkit.hootooa.com
+/root/inch-kit/                 # InchKit 代码，独立 compose
+/root/inchkit-data/             # InchKit SQLite 数据
+/root/echo/deploy/              # 现有 echo compose
+/root/echo/deploy/nginx/conf.d/ # Nginx 站点配置
+/root/echo/deploy/certbot/conf/ # Let's Encrypt 证书
+/root/echo/deploy/certbot/www/  # ACME HTTP 校验目录
 ```
 
-只把 3010 绑定到 `127.0.0.1`，公网通过 Nginx 访问；不要把 3010 直接暴露到公网。
-
-## 3. 首次准备
+## 3. 前置检查
 
 ```bash
-cd /root
-git clone https://github.com/shawn-ann/inch_kit.git inch-kit
-cd inch-kit
-git checkout master
-mkdir -p /root/inchkit-data
-cp deploy/.env.example .env
+docker network ls | grep deploy_default
+docker inspect deploy-proxy-1 --format '{{json .Mounts}}'
+docker exec deploy-proxy-1 cat /etc/caddy/Caddyfile
 ```
 
-`.env`：
+把 Caddyfile 内容保存下来。它是迁移 echo 域名的唯一依据；没有它无法准确复制现有路由。
 
-```bash
-INCHKIT_DATA_DIR=/root/inchkit-data
-```
-
-## 4. 启动独立 Compose
+确认 InchKit 的独立 compose 已加入外部网络：
 
 ```bash
 cd /root/inch-kit
+grep -A3 '^networks:' docker-compose.yml
+```
+
+应为：
+
+```yaml
+networks:
+  default:
+    name: deploy_default
+    external: true
+```
+
+## 4. 启动 InchKit 独立服务
+
+```bash
+cd /root/inch-kit
+cp deploy/.env.example .env
+# 编辑 .env，确认 INCHKIT_DATA_DIR=/root/inchkit-data
+mkdir -p /root/inchkit-data
 docker compose build
 docker compose up -d
-```
-
-检查：
-
-```bash
 curl -I http://127.0.0.1:3010/
-docker compose logs --tail 50 inchkit
 ```
 
-数据文件位于 `/root/inchkit-data/inchkit.db`。重建容器、更新代码都不会影响它。
+此时 `inchkit` 容器应加入 `deploy_default`，Nginx 可以用服务名 `inchkit:3000` 访问它。
 
-### 不在服务器构建
+## 5. 迁移 echo：Caddy -> Nginx
 
-本地或 CI：
+### 5.1 备份
 
 ```bash
-cd inch-kit
-# 如果服务器是 x86_64，而本机是 Apple Silicon：
-docker build --platform linux/amd64 -t inchkit:local .
-docker save inchkit:local | gzip > inchkit-image.tar.gz
-scp inchkit-image.tar.gz root@服务器:/root/
+cd /root/echo/deploy
+cp docker-compose.prod.yml docker-compose.prod.yml.bak-$(date +%F)
+mkdir -p nginx/conf.d certbot/conf certbot/www
 ```
 
-服务器：
+### 5.2 修改 echo compose
+
+在 `/root/echo/deploy/docker-compose.prod.yml` 中：
+
+1. 删除或注释原来的 `proxy` / Caddy 服务。
+2. 增加 Nginx 服务：
+
+```yaml
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: deploy-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./certbot/conf:/etc/letsencrypt:ro
+      - ./certbot/www:/var/www/certbot:ro
+    networks:
+      - default
+```
+
+如果现有 compose 使用自定义网络名，把 `default` 换成 Caddy 原来的网络。Nginx 必须和 `web`、`api`、`inchkit` 在同一网络。
+
+### 5.3 停掉 Caddy
 
 ```bash
-gunzip -c /root/inchkit-image.tar.gz | docker load
-cd /root/inch-kit
-SKIP_BUILD=1 ./deploy/deploy.sh
+cd /root/echo/deploy
+docker compose -f docker-compose.prod.yml -f docker-compose.build.yml stop proxy
+docker rm -f deploy-proxy-1
 ```
 
-## 5. Nginx 与域名
+确认 80/443 已释放：
 
-### 5.1 DNS
+```bash
+ss -ltnp | grep -E ':80|:443'
+```
 
-先在 DNS 服务商添加：
+### 5.4 准备 Nginx 站点配置
+
+复制 InchKit 的配置：
+
+```bash
+cp /root/inch-kit/deploy/nginx/inchkit.hootooa.com.conf \
+   /root/echo/deploy/nginx/conf.d/inchkit.hootooa.com.conf
+```
+
+为 echo 创建 `/root/echo/deploy/nginx/conf.d/echo.conf`。需要根据 Caddyfile 的 `reverse_proxy` 目标填写，模板：
+
+```nginx
+server {
+    listen 80;
+    listen [::]:80;
+    server_name <echo-domain>;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name <echo-domain>;
+
+    ssl_certificate /etc/letsencrypt/live/<echo-domain>/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/<echo-domain>/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    location / {
+        proxy_pass http://web:80;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # 如果 Caddyfile 把 /api 转发给 api:8000，照原样补上：
+    # location /api/ {
+    #     proxy_pass http://api:8000;
+    #     ...
+    # }
+}
+```
+
+如果 echo 有多个域名，每个域名一个 `server` 块；如果 API 使用独立子域名，也为它建一个站点文件。
+
+### 5.5 申请证书
+
+在 Caddy 停止、80 空闲的状态下，用 certbot standalone 首次签发。把域名替换成实际值：
+
+```bash
+docker run --rm \
+  -v /root/echo/deploy/certbot/conf:/etc/letsencrypt \
+  -v /root/echo/deploy/certbot/www:/var/www/certbot \
+  certbot/certbot certonly --standalone \
+  --email 你的邮箱 \
+  --agree-tos --no-eff-email \
+  -d inchkit.hootooa.com \
+  -d <echo-domain>
+```
+
+如果 echo 还有其它域名，全部加到 `-d` 列表。证书会写入 `certbot/conf/live/<domain>/`。
+
+### 5.6 启动 Nginx
+
+```bash
+cd /root/echo/deploy
+docker compose -f docker-compose.prod.yml -f docker-compose.build.yml up -d nginx
+docker compose -f docker-compose.prod.yml -f docker-compose.build.yml ps
+docker exec deploy-nginx nginx -t
+```
+
+验证：
+
+```bash
+curl -I https://inchkit.hootooa.com
+curl -I https://<echo-domain>
+```
+
+### 5.7 证书续期
+
+Nginx 的 80 配置已经保留 ACME 校验目录，续期使用 webroot：
+
+```bash
+docker run --rm \
+  -v /root/echo/deploy/certbot/conf:/etc/letsencrypt \
+  -v /root/echo/deploy/certbot/www:/var/www/certbot \
+  certbot/certbot renew --webroot -w /var/www/certbot --quiet
+docker exec deploy-nginx nginx -s reload
+```
+
+建议加入 cron：
+
+```cron
+0 3 * * * docker run --rm -v /root/echo/deploy/certbot/conf:/etc/letsencrypt -v /root/echo/deploy/certbot/www:/var/www/certbot certbot/certbot renew --webroot -w /var/www/certbot --quiet && docker exec deploy-nginx nginx -s reload
+```
+
+## 6. DNS
+
+在 DNS 服务商添加：
 
 ```text
 inchkit.hootooa.com  A  服务器公网 IP
 ```
 
-确认解析：
+确认：
 
 ```bash
 dig +short inchkit.hootooa.com
 ```
 
-### 5.2 安装 Nginx
-
-```bash
-# Debian / Ubuntu
-apt-get update
-apt-get install -y nginx certbot python3-certbot-nginx
-systemctl enable --now nginx
-```
-
-### 5.3 站点配置
-
-把 `deploy/nginx/inchkit.hootooa.com.conf` 复制到：
-
-```bash
-cp /root/inch-kit/deploy/nginx/inchkit.hootooa.com.conf \
-   /etc/nginx/sites-available/inchkit.hootooa.com.conf
-ln -sf /etc/nginx/sites-available/inchkit.hootooa.com.conf \
-   /etc/nginx/sites-enabled/inchkit.hootooa.com.conf
-```
-
-检查并重载：
-
-```bash
-nginx -t
-systemctl reload nginx
-```
-
-### 5.4 HTTPS 证书
-
-首次申请：
-
-```bash
-certbot --nginx -d inchkit.hootooa.com
-```
-
-按提示选择自动跳转 HTTPS。证书会写入：
-
-```text
-/etc/letsencrypt/live/inchkit.hootooa.com/fullchain.pem
-/etc/letsencrypt/live/inchkit.hootooa.com/privkey.pem
-```
-
-如果先使用 HTTP 验证域名，可以暂时注释掉 443 的 server 块，申请证书后再启用。
-
-## 6. 重要：80/443 端口冲突
-
-当前服务器上的 Caddy 容器已经占用了 `0.0.0.0:80` 和 `0.0.0.0:443`：
-
-```text
-deploy-proxy-1  caddy:2-alpine  0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp
-```
-
-因此 **Nginx 不能直接监听 80/443**，需要先决定边界代理方案：
-
-### 方案 A：Nginx 接管 80/443（迁移 Caddy）
-
-停止 Caddy，把现有 echo 站点的反向代理规则迁移到 Nginx，然后启用 InchKit 的 Nginx 配置。
-
-影响：会同时影响现有 echo 服务，需要一次性迁移，风险较高。
-
-### 方案 B：保留 Caddy 作为统一入口（推荐，若不想迁移）
-
-不启用 Nginx，直接在 Caddy 配置中增加：
-
-```caddyfile
-inchkit.hootooa.com {
-    encode gzip
-    reverse_proxy inchkit:3000
-}
-```
-
-但 InchKit 是独立 Compose，Caddy 需要能访问 InchKit 容器网络，或者把 InchKit 端口改为 Caddy 可达的地址。需要按现有网络结构调整。
-
-### 方案 C：Nginx 在非 80/443 端口，Caddy 转发到 Nginx
-
-例如 Nginx 监听 `127.0.0.1:8080`，Caddy 再把域名转发给 Nginx。可用，但多一层代理，不推荐。
-
-**在确认方案前，请不要直接启动 Nginx 的 80/443 站点，否则会与 Caddy 冲突。**
+echo 现有域名保持不变，迁移期间不要改 DNS。
 
 ## 7. 更新与回滚
+
+InchKit 更新：
 
 ```bash
 cd /root/inch-kit
 ./deploy/deploy.sh
 ```
-
-脚本会执行：
-
-1. `git pull --ff-only origin master`
-2. `docker compose build`（可用 `SKIP_BUILD=1` 跳过）
-3. `docker compose up -d`
-4. 检查 `http://127.0.0.1:3010/`
 
 回滚：
 
@@ -209,19 +273,18 @@ sqlite3 /root/inchkit-data/inchkit.db \
   ".backup '/root/inchkit-backup/inchkit-$(date +%F).db'"
 ```
 
-没有安装 `sqlite3` 时，在低流量时直接复制数据库文件。
-
 ## 9. 注意事项
 
-- **只能运行一个实例**：SQLite 不适合多进程/多副本并发写。
+- **只能运行一个 InchKit 实例**：SQLite 不适合多进程/多副本并发写。
+- **80/443 只能有一个入口**：迁移完成后不要再启动 Caddy，否则 Nginx 会启动失败。
 - 首次访问会从官网同步约 2096 期数据，之后按冷却策略增量更新。
 - 容器内不要以 `pnpm dev` 启动，生产统一用 `next start`。
 - `better-sqlite3` 是原生模块，构建阶段使用 `node:24-bookworm`（自带编译工具），运行阶段使用 slim 镜像。
-- 已在本地验证镜像构建、容器启动、`3010` 访问首页/生成页/我的页均返回 200，SQLite 文件正常创建。
-- 如果构建时出现 OOM，优先改用“本地/CI 构建后 `docker load`”的方式。
+- 已在本地验证镜像构建、Compose 启动、健康检查、`3010` 页面访问和 SQLite 持久化。
+- 如果构建时出现 OOM，优先改用“本地/CI 构建后 `docker load`”。
 
 ## 10. 待确认
 
-- 是否停止/迁移 Caddy，让 Nginx 接管 80/443；
-- 或者保留 Caddy，改为 Caddy 反向代理 InchKit；
-- 服务器 CPU 架构（`uname -m`），用于本地构建镜像时选择 `--platform`。
+- echo 的 Caddyfile 内容，用于生成准确的 `echo.conf`；
+- 服务器 CPU 架构（`uname -m`），用于本地构建时选择 `--platform`；
+- 是否已有其它域名/证书需要一并迁移。
