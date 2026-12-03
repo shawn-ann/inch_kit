@@ -10,6 +10,7 @@ import { DrawList } from "./draw-list";
 import { LatestDraw } from "./latest-draw";
 import { LotteryTabs } from "./lottery-tabs";
 import { RangeSwitcher } from "./range-switcher";
+import { RefreshButton } from "./refresh-button";
 
 type LotteryPageProps = {
   initialDraws: Draw[];
@@ -134,9 +135,12 @@ export function LotteryPage({
           </h1>
           <p className="text-[11px] text-[#94A3B8]">双色球 · 历史与走势</p>
         </div>
-        <p className="text-right text-[10px] text-[#94A3B8]">
-          {updatedAt ? `${updatedAt} 更新` : "尚未同步"}
-        </p>
+        <div className="flex flex-col items-end gap-1">
+          <p className="text-right text-[10px] text-[#94A3B8]">
+            {updatedAt ? `${updatedAt} 更新` : "尚未同步"}
+          </p>
+          <RefreshButton onClick={handleRetrySync} loading={syncing} />
+        </div>
       </header>
 
       {syncError ? (
