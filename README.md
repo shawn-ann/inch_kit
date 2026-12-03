@@ -136,6 +136,7 @@ pnpm build
 
 - [AGENTS.md](./AGENTS.md)：开发约定、目录职责与协作规则。
 - [docs/README.md](./docs/README.md)：全部需求与设计文档索引。
+- [docs/deployment.md](./docs/deployment.md)：Docker Compose 部署说明。
 - [彩票功能文档](./docs/features/lottery/README.md)：双色球各阶段需求。
 - [Phase 1 需求（已实现）](./docs/features/lottery/requirements/phase-1.md)：历史数据与走势展示。
 - [Phase 1 技术设计（已实现）](./docs/features/lottery/design.md)：数据源、架构、数据模型、统计口径与视觉规范。
