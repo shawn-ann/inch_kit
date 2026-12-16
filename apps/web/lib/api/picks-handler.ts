@@ -11,7 +11,11 @@ import {
   type GenerationStrategy,
 } from "@inchkit/core";
 import type { Db } from "../db/client";
-import { deletePick, listPicks, savePicks } from "../db/picks";
+import {
+  deletePick,
+  listPicksWithResults,
+  savePicks,
+} from "../db/picks";
 
 function errorResponse(status: number, error: string, message: string) {
   return Response.json({ error, message }, { status });
@@ -134,7 +138,7 @@ export function createSavePicksHandler(db: Db) {
 
 export function createListPicksHandler(db: Db) {
   return async (): Promise<Response> => {
-    return Response.json({ items: listPicks(db) });
+    return Response.json({ items: listPicksWithResults(db) });
   };
 }
 

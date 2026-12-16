@@ -6,6 +6,7 @@ import {
   createListPicksHandler,
   createSavePicksHandler,
 } from "../../lib/api/picks-handler";
+import { upsertDraws } from "../../lib/db/repository";
 
 const params: GenerationParams = {
   range: 50,
@@ -26,11 +27,14 @@ function candidate(reds: string[], blue: string): Candidate {
   };
 }
 
-function saveRequest(candidates: Candidate[]): Request {
+function saveRequest(
+  candidates: Candidate[],
+  targetIssue: string | null = "2026139",
+): Request {
   return new Request("http://localhost/api/picks", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ candidates, params, targetIssue: "2026139" }),
+    body: JSON.stringify({ candidates, params, targetIssue }),
   });
 }
 
@@ -134,5 +138,53 @@ describe("picks API", () => {
 
     expect(await first.json()).toEqual({ deleted: true });
     expect(await second.json()).toEqual({ deleted: false });
+  });
+
+  it("lists pending, settled and no-target results", async () => {
+    const save = createSavePicksHandler(db);
+    const list = createListPicksHandler(db);
+
+    await save(
+      saveRequest([candidate(["02", "14", "19", "21", "24", "27"], "10")]),
+    );
+    await save(
+      saveRequest([candidate(["01", "02", "03", "20", "25", "30"], "01")], null),
+    );
+
+    const listed = (await (await list()).json()) as {
+      items: { blue: string; result: unknown }[];
+    };
+    const pending = listed.items.find((item) => item.blue === "10");
+    const noTarget = listed.items.find((item) => item.blue === "01");
+
+    expect(pending?.result).toEqual({
+      status: "pending",
+      targetIssue: "2026139",
+    });
+    expect(noTarget?.result).toEqual({ status: "no-target" });
+
+    upsertDraws(db, [
+      {
+        issue: "2026139",
+        drawDate: "2026-12-03",
+        reds: ["02", "14", "19", "01", "03", "04"],
+        blue: "10",
+      },
+    ]);
+
+    const settled = (await (await list()).json()) as {
+      items: { blue: string; result: unknown }[];
+    };
+
+    expect(settled.items.find((item) => item.blue === "10")?.result).toMatchObject({
+      status: "settled",
+      targetIssue: "2026139",
+      match: {
+        level: 5,
+        redHits: ["02", "14", "19"],
+        redHitCount: 3,
+        blueHit: true,
+      },
+    });
   });
 });
