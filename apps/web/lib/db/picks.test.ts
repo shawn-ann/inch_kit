@@ -5,7 +5,13 @@ import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Candidate, GenerationParams } from "@inchkit/core";
 import { createDb, type Db } from "./client";
-import { deletePick, listPicks, savePicks } from "./picks";
+import {
+  deletePick,
+  listPicks,
+  listPicksWithResults,
+  savePicks,
+} from "./picks";
+import { upsertDraws } from "./repository";
 
 const params: GenerationParams = {
   range: 50,
@@ -175,5 +181,129 @@ describe("picks repository", () => {
     expect(deletePick(db, id)).toBe(true);
     expect(listPicks(db)).toHaveLength(0);
     expect(deletePick(db, id)).toBe(false);
+  });
+
+  it("keeps a pick pending when only other issues have draws", () => {
+    savePicks(
+      db,
+      [candidate(["02", "14", "19", "21", "24", "27"], "10")],
+      params,
+      "2026139",
+      1_000,
+    );
+    upsertDraws(db, [
+      {
+        issue: "2026138",
+        drawDate: "2026-12-01",
+        reds: ["02", "14", "19", "01", "03", "04"],
+        blue: "10",
+      },
+    ]);
+
+    expect(listPicksWithResults(db)[0]?.result).toEqual({
+      status: "pending",
+      targetIssue: "2026139",
+    });
+  });
+
+  it("does not match picks without a target issue", () => {
+    savePicks(
+      db,
+      [candidate(["02", "14", "19", "21", "24", "27"], "10")],
+      params,
+      null,
+      1_000,
+    );
+    upsertDraws(db, [
+      {
+        issue: "2026138",
+        drawDate: "2026-12-01",
+        reds: ["02", "14", "19", "01", "03", "04"],
+        blue: "10",
+      },
+    ]);
+
+    expect(listPicksWithResults(db)[0]?.result).toEqual({
+      status: "no-target",
+    });
+  });
+
+  it("settles results from the matching draw and updates after corrections", () => {
+    savePicks(
+      db,
+      [candidate(["02", "14", "19", "21", "24", "27"], "10")],
+      params,
+      "2026139",
+      1_000,
+    );
+    const draw = {
+      issue: "2026139",
+      drawDate: "2026-12-03",
+      reds: ["02", "14", "19", "01", "03", "04"],
+      blue: "10",
+    };
+    upsertDraws(db, [draw]);
+
+    expect(listPicksWithResults(db)[0]?.result).toEqual({
+      status: "settled",
+      targetIssue: "2026139",
+      match: {
+        level: 5,
+        redHits: ["02", "14", "19"],
+        redHitCount: 3,
+        blueHit: true,
+      },
+      draw: {
+        issue: "2026139",
+        drawDate: "2026-12-03",
+        reds: ["02", "14", "19", "01", "03", "04"],
+        blue: "10",
+      },
+    });
+
+    upsertDraws(db, [
+      {
+        issue: "2026139",
+        drawDate: "2026-12-03",
+        reds: ["01", "03", "04", "05", "06", "07"],
+        blue: "11",
+      },
+    ]);
+
+    const result = listPicksWithResults(db)[0]?.result;
+    expect(result?.status).toBe("settled");
+    if (result?.status === "settled") {
+      expect(result.match.level).toBeNull();
+      expect(result.match.redHitCount).toBe(0);
+      expect(result.match.blueHit).toBe(false);
+    }
+  });
+
+  it("orders picks with results by selectedAt and id descending", () => {
+    savePicks(
+      db,
+      [candidate(["01", "02", "03", "04", "05", "06"], "01")],
+      params,
+      "2026139",
+      1_000,
+    );
+    savePicks(
+      db,
+      [candidate(["07", "08", "09", "10", "11", "12"], "02")],
+      params,
+      null,
+      2_000,
+    );
+    savePicks(
+      db,
+      [candidate(["13", "14", "15", "16", "17", "18"], "03")],
+      params,
+      "2026139",
+      2_000,
+    );
+
+    expect(
+      listPicksWithResults(db).map((pick) => pick.reds[0]),
+    ).toEqual(["13", "07", "01"]);
   });
 });

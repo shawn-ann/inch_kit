@@ -1,14 +1,16 @@
-import type {
-  Candidate,
-  CandidateMetrics,
-  ConstraintKey,
-  DisplayMetric,
-  GenerationParams,
-  GenerationStrategy,
+import {
+  judgeDraw,
+  type Candidate,
+  type CandidateMetrics,
+  type ConstraintKey,
+  type DisplayMetric,
+  type DrawMatch,
+  type GenerationParams,
+  type GenerationStrategy,
 } from "@inchkit/core";
 import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "./client";
-import { picksTable } from "./schema";
+import { draws as drawsTable, picksTable } from "./schema";
 
 export type PickRecord = {
   id: number;
@@ -26,6 +28,23 @@ export type PickRecord = {
   selectedAt: number;
   createdAt: number;
 };
+
+export type PickResult =
+  | { status: "no-target" }
+  | { status: "pending"; targetIssue: string }
+  | {
+      status: "settled";
+      targetIssue: string;
+      match: DrawMatch;
+      draw: {
+        issue: string;
+        drawDate: string;
+        reds: string[];
+        blue: string;
+      };
+    };
+
+export type PickRecordWithResult = PickRecord & { result: PickResult };
 
 function toRecord(row: typeof picksTable.$inferSelect): PickRecord {
   return {
@@ -108,6 +127,48 @@ export function listPicks(db: Db): PickRecord[] {
     .orderBy(desc(picksTable.selectedAt), desc(picksTable.id))
     .all()
     .map(toRecord);
+}
+
+export function listPicksWithResults(db: Db): PickRecordWithResult[] {
+  const rows = db
+    .select({ pick: picksTable, draw: drawsTable })
+    .from(picksTable)
+    .leftJoin(drawsTable, eq(picksTable.targetIssue, drawsTable.issue))
+    .orderBy(desc(picksTable.selectedAt), desc(picksTable.id))
+    .all();
+
+  return rows.map((row) => {
+    const pick = toRecord(row.pick);
+    const draw = row.draw;
+
+    if (!pick.targetIssue) {
+      return { ...pick, result: { status: "no-target" } };
+    }
+
+    if (!draw) {
+      return {
+        ...pick,
+        result: { status: "pending", targetIssue: pick.targetIssue },
+      };
+    }
+
+    const drawNumbers = {
+      issue: draw.issue,
+      drawDate: draw.drawDate,
+      reds: draw.reds,
+      blue: draw.blue,
+    };
+
+    return {
+      ...pick,
+      result: {
+        status: "settled",
+        targetIssue: pick.targetIssue,
+        match: judgeDraw(pick, drawNumbers),
+        draw: drawNumbers,
+      },
+    };
+  });
 }
 
 export function deletePick(db: Db, id: number): boolean {
