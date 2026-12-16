@@ -1,8 +1,8 @@
-# 双色球技术设计（Phase 1 / Phase 2）
+# 双色球技术设计（Phase 1 / Phase 2 / Phase 3）
 
 - **日期**：2026-12-02
-- **状态**：Phase 1、Phase 2 均已实现
-- **对应需求**：[Phase 1 需求](./requirements/phase-1.md)（已确认）、[Phase 2 需求](./requirements/phase-2.md)（已确认）
+- **状态**：Phase 1、Phase 2 已实现；Phase 3 设计已确认
+- **对应需求**：[Phase 1 需求](./requirements/phase-1.md)（已确认）、[Phase 2 需求](./requirements/phase-2.md)（已确认）、[Phase 3 需求](./requirements/phase-3.md)（已确认）
 
 > 本文档回答“怎么做”。需求未确认前不进入实现；本文档确认后才产出实施计划并编码。
 
@@ -624,3 +624,133 @@ DELETE /api/picks?id=<id>
 | 2026-12-02 | 将评估维度拆分为生成策略、约束条件、展示指标；更新类型、数据库、API 与页面设计 | InchKit |
 | 2026-12-02 | 完成策略/约束拆分修订，picks 表迁移与页面更新通过验收 | InchKit |
 | 2026-12-02 | 新增 target_issue 字段与下一期计算，确认栏和我的页展示目标期号 | InchKit |
+
+---
+
+# Phase 3 技术设计：开奖比对与中奖结果展示
+
+- **日期**：2026-12-16
+- **状态**：已确认
+- **对应需求**：[Phase 3 需求](./requirements/phase-3.md)（已确认）
+
+## P3-1. 设计目标
+
+在不改动 `picks` 表结构的前提下，按 `targetIssue` 关联 `draws` 表，由 `packages/core` 的纯函数实时判定中奖等级与命中详情，并在“我的”页展示。结果唯一来源是开奖数据，开奖数据更新后结果自动一致。
+
+## P3-2. 方案取舍
+
+| 方案 | 结论 | 原因 |
+| --- | --- | --- |
+| A. 读取时实时判定 | 采用 | 单一事实来源，无迁移和重算问题；个人数据量下开销可忽略 |
+| B. 同步时写回 picks 结果字段 | 不采用 | 需迁移并维护两处状态，数据修正时需重算 |
+| C. 实时判定 + 结果快照 | 不采用 | 当前没有不可变快照需求，增加复杂度 |
+
+## P3-3. 核心逻辑（`packages/core`）
+
+新增 `winning.ts`（通过 `index.ts` 导出）：
+
+```ts
+export type PrizeLevel = 1 | 2 | 3 | 4 | 5 | 6;
+
+export type WinningNumbers = {
+  reds: string[];
+  blue: string;
+};
+
+export type DrawMatch = {
+  level: PrizeLevel | null; // null 表示未中奖
+  redHits: string[];        // 命中的红球，按候选号码升序
+  redHitCount: number;
+  blueHit: boolean;
+};
+
+export function judgeDraw(pick: WinningNumbers, draw: WinningNumbers): DrawMatch;
+```
+
+规则：
+
+- `redHitCount` = 候选红球与开奖红球的交集个数；`blueHit` = 蓝球是否相等。
+- 等级映射集中实现，遵循 Phase 3 需求第 4 节官方规则表。
+- 纯函数，不读数据库、不判断期号；期号关联由调用方完成。
+- 不抛异常处理业务分支；输入合法性由现有号码校验与入库校验保证，测试覆盖 7 红蓝组合边界。
+
+命中展示模型（Web 层视图类型，不写入数据库）：
+
+```ts
+export type PickResult =
+  | { status: "no-target" }
+  | { status: "pending"; targetIssue: string }
+  | {
+      status: "settled";
+      targetIssue: string;
+      match: DrawMatch;
+      draw: { issue: string; drawDate: string; reds: string[]; blue: string };
+    };
+```
+
+## P3-4. 数据访问与 API
+
+数据库无需迁移，不改 `picks` 表结构。
+
+- `apps/web/lib/db/picks.ts`：
+  - 新增 `listPicksWithResults(db): PickRecordWithResult[]`，查询 picks 并按 `targetIssue` 关联 `draws.issue`；`targetIssue` 为空 → `no-target`；无对应开奖 → `pending`；否则调用 `judgeDraw` 得到 `settled`。
+  - 保留 `listPicks` 作为基础查询，或让前者复用其排序（`selectedAt DESC, id DESC`）。
+- `GET /api/picks` 返回 `items: PickRecordWithResult[]`（在原记录字段上增加 `result`）。
+- `DELETE /api/picks?id=` 不变。
+- 结果在每次读取时计算，不写入数据库。
+
+## P3-5. 页面与同步
+
+`app/picks/page.tsx`：
+
+1. `await connection()`。
+2. 调用 `getSyncService().ensureFresh()`：复用冷却、单飞、重试与失败回退缓存。
+3. 读取 `listPicksWithResults(db)` 与 `sync_state.lastSuccessAt`、同步结果错误信息。
+4. 将 `initialPicks`、`lastUpdated`、`syncError` 传给客户端组件。
+
+`components/picks/`：
+
+- `PicksPage`：顶部展示最近更新时间；同步失败时展示明确提示，但保留缓存结果；仍支持删除。
+- `PickCard`：按 `result.status` 渲染：
+  - `no-target`：弱化显示“目标期号未指定”，不显示中奖状态。
+  - `pending`：琥珀色“待开奖”标签。
+  - `settled`：中奖显示“一等奖”至“六等奖”标签，未中奖显示灰色“未中奖”标签；展示开奖期号、开奖日期、开奖号码；所选号码中命中的红球/蓝球有文字可辨的命中标记（如“中”角标或描边，不只依赖颜色）；命中说明如“命中 3 红 + 1 蓝 · 五等奖”或“命中 2 红，蓝球未命中”。
+- 保持 Phase 1 / Phase 2 浅色视觉规范与 480px 最大宽度。
+
+## P3-6. 测试策略
+
+- `packages/core/test/winning.test.ts`：
+  - 全部等级条件：一至六等奖的每种命中组合（尤其四、五、六等奖的多条件）。
+  - 未中奖边界：如 3 红 0 蓝、2 红 0 蓝、0 红 0 蓝。
+  - `redHits` 内容与顺序、`redHitCount`、`blueHit` 正确；号码顺序不影响结果。
+- `apps/web/lib/db/picks.test.ts`：
+  - 无目标期号 → `no-target`；有目标期号无开奖 → `pending`；有开奖 → `settled`；中奖与未中奖。
+  - 开奖数据更新后重新读取结果变化。
+  - 列表仍按选中时间倒序。
+- `apps/web/lib/api/picks-route.test.ts`：GET 返回含 `result` 的记录；无开奖期不误判。
+- `apps/web/components/picks/picks.test.tsx`：
+  - 待开奖、未中奖、中奖等级与命中说明、命中标记、无目标期号、同步失败提示。
+- `apps/web/app/picks/page.tsx` 同步调用可用现有 mock 方式或 handler 测试覆盖（复用 sync service 单测；页面按关键路径验证）。
+
+## P3-7. 实施顺序
+
+1. 实现 `packages/core` 中奖规则与单元测试。
+2. 实现 `listPicksWithResults` 及数据库测试。
+3. 更新 `GET /api/picks` 与接口测试。
+4. 更新“我的”页：同步触发、更新时间/失败提示、卡片结果与命中标记、组件测试。
+5. 全量验证（typecheck、lint、test），更新文档状态与索引。
+
+## P3-8. 待确认问题
+
+| # | 问题 | 影响 | 状态 |
+| --- | --- | --- | --- |
+| 1 | ~~结果实时判定还是持久化？~~ | 数据一致性 | 已确认：实时判定（方案 A） |
+| 2 | ~~是否展示命中细节？~~ | 卡片展示 | 已确认：展示等级与命中细节 |
+| 3 | ~~“我的”页打开时自动同步开奖数据~~ | 数据新鲜度 | 已确认：复用 `ensureFresh()` |
+
+## P3-9. 变更记录
+
+| 日期 | 变更 | 作者 |
+| --- | --- | --- |
+| 2026-12-16 | 创建 Phase 3 技术设计草稿：实时判定、API 与页面更新 | InchKit |
+| 2026-12-16 | 确认 Phase 3 设计，状态改为已确认 | InchKit |
