@@ -2,13 +2,23 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import type { PickRecord } from "@/lib/db/picks";
+import type { PickRecordWithResult } from "@/lib/db/picks";
+import { formatUpdatedAt } from "@/lib/page-data";
 import { LotteryTabs } from "../lottery-tabs";
 import { PickCard } from "./pick-card";
 
-export function PicksPage({ initialPicks }: { initialPicks: PickRecord[] }) {
+export function PicksPage({
+  initialPicks,
+  lastUpdated,
+  syncError,
+}: {
+  initialPicks: PickRecordWithResult[];
+  lastUpdated: number | null;
+  syncError: string | null;
+}) {
   const [picks, setPicks] = useState(initialPicks);
   const [error, setError] = useState<string | null>(null);
+  const formattedUpdatedAt = formatUpdatedAt(lastUpdated);
 
   async function handleDelete(id: number) {
     setError(null);
@@ -37,9 +47,20 @@ export function PicksPage({ initialPicks }: { initialPicks: PickRecord[] }) {
           我的选择
         </h1>
         <p className="text-[11px] text-[#94A3B8]">
-          Phase 2 只保存待开奖号码
+          {formattedUpdatedAt
+            ? `开奖数据更新于 ${formattedUpdatedAt}`
+            : "暂无开奖数据更新时间"}
         </p>
       </header>
+
+      {syncError ? (
+        <p
+          role="alert"
+          className="rounded-xl bg-[#FFFBEB] px-3 py-2 text-[11px] text-[#B45309]"
+        >
+          开奖数据同步失败（{syncError}），当前展示已有缓存结果
+        </p>
+      ) : null}
 
       {error ? (
         <p
